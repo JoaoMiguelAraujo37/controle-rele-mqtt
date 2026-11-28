@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Automação Residencial - EMQX</title>
 
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 
   <style>
     body {
@@ -43,7 +42,7 @@
       padding: 16px;
       border-radius: 10px;
       margin-bottom: 16px;
-      border-left: 6px solid #555; /* Cinza enquanto aguarda status */
+      border-left: 6px solid #555;
       transition: border-color 0.3s ease;
     }
     .card-ligado { border-left-color: #4caf50; }
@@ -96,7 +95,19 @@
     <h2>Minha Casa</h2>
     <div id="statusConexao" class="status-broker offline">Conectando ao servidor...</div>
 
-    <!-- Card 1: IN3 -->
+    <!-- Card 1: IN2 (D27) -->
+    <div id="card-in2" class="card-rele">
+      <div class="cabecalho-card">
+        <h3>Lâmpada 3</h3>
+        <span id="badge-in2" class="badge">AGUARDANDO</span>
+      </div>
+      <div class="botoes">
+        <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in2', '1')">LIGAR</button>
+        <button class="btn-off" onclick="acionarRele('casaEu/casa/rele/in2', '0')">DESLIGAR</button>
+      </div>
+    </div>
+
+    <!-- Card 2: IN3 (D13) -->
     <div id="card-in3" class="card-rele">
       <div class="cabecalho-card">
         <h3>Luz da Sala</h3>
@@ -108,7 +119,7 @@
       </div>
     </div>
 
-    <!-- Card 2: IN4 -->
+    <!-- Card 3: IN4 (D14) -->
     <div id="card-in4" class="card-rele">
       <div class="cabecalho-card">
         <h3>Refletor Externo</h3>
@@ -121,10 +132,9 @@
     </div>
   </div>
 
-    <script>
+  <script>
     const statusDiv = document.getElementById('statusConexao');
 
-    // Verifica se o script do MQTT carregou da internet
     if (typeof mqtt === 'undefined') {
       statusDiv.textContent = 'Erro: Biblioteca MQTT não carregou (Verifique a internet)';
     } else {
@@ -134,20 +144,23 @@
       const client = mqtt.connect(brokerUrl, {
         clientId: clientId,
         clean: true,
-        connectTimeout: 5000 // Tenta por 5 segundos antes de avisar erro
+        connectTimeout: 5000
       });
 
       client.on('connect', () => {
         statusDiv.textContent = 'Conectado (EMQX)';
         statusDiv.className = 'status-broker online';
 
+        client.subscribe('casaEu/casa/rele/in2/status');
         client.subscribe('casaEu/casa/rele/in3/status');
         client.subscribe('casaEu/casa/rele/in4/status');
       });
 
       client.on('message', (topic, message) => {
         const estado = message.toString();
-        if (topic === 'casaEu/casa/rele/in3/status') {
+        if (topic === 'casaEu/casa/rele/in2/status') {
+          atualizarVisual('card-in2', 'badge-in2', estado === '1');
+        } else if (topic === 'casaEu/casa/rele/in3/status') {
           atualizarVisual('card-in3', 'badge-in3', estado === '1');
         } else if (topic === 'casaEu/casa/rele/in4/status') {
           atualizarVisual('card-in4', 'badge-in4', estado === '1');
@@ -188,7 +201,6 @@
       }
     }
   </script>
-
 
 </body>
 </html>
