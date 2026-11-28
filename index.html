@@ -4,7 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Minha Casa - Controle MQTT</title>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e1e1e">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Minha Casa">
+
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <style>
     body {
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -99,8 +108,48 @@
       cursor: pointer;
     }
     button:active { transform: scale(0.96); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
     .btn-on { background-color: #2e7d32; color: white; }
     .btn-off { background-color: #c62828; color: white; }
+
+    .cadeado { font-size: 13px; margin-left: 6px; opacity: 0.7; }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 10;
+    }
+    .overlay.aberto { display: flex; }
+    .modal {
+      background-color: #1e1e1e;
+      border-radius: 12px;
+      padding: 22px;
+      width: 280px;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.8);
+    }
+    .modal h3 { margin: 0 0 6px; font-size: 18px; }
+    .modal p { margin: 0 0 14px; font-size: 13px; color: #aaa; }
+    .modal input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px;
+      font-size: 16px;
+      border-radius: 6px;
+      border: 1px solid #555;
+      background: #121212;
+      color: #fff;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    .modal .erro { min-height: 18px; font-size: 12px; color: #ff8a80; margin-bottom: 8px; }
+    .botoes-modal { display: flex; gap: 10px; }
+    .btn-cancelar { background-color: #444; color: white; }
+    .btn-confirmar { background-color: #1565c0; color: white; }
   </style>
 </head>
 <body>
@@ -109,43 +158,91 @@
     <div id="statusConexao" class="status-broker offline">Conectando ao servidor...</div>
     <div id="avisoEsp" class="aviso-esp">Aguardando status do ESP32...</div>
 
-    <div id="card-in2" class="card-rele">
-      <div class="cabecalho-card">
-        <h3>Lâmpada 3</h3>
-        <span id="badge-in2" class="badge">AGUARDANDO</span>
-      </div>
-      <div class="botoes">
-        <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in2', '1')">LIGAR</button>
-        <button class="btn-off" onclick="acionarRele('casaEu/casa/rele/in2', '0')">DESLIGAR</button>
-      </div>
-    </div>
+    <!-- Os cartões dos relés são criados pelo JavaScript a partir da lista RELES -->
+    <div id="lista-reles"></div>
+  </div>
 
-    <div id="card-in3" class="card-rele">
-      <div class="cabecalho-card">
-        <h3>Luz da Sala</h3>
-        <span id="badge-in3" class="badge">AGUARDANDO</span>
-      </div>
-      <div class="botoes">
-        <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in3', '1')">LIGAR</button>
-        <button class="btn-off" onclick="acionarRele('casaEu/casa/rele/in3', '0')">DESLIGAR</button>
-      </div>
-    </div>
-
-    <div id="card-in4" class="card-rele">
-      <div class="cabecalho-card">
-        <h3>Refletor Externo</h3>
-        <span id="badge-in4" class="badge">AGUARDANDO</span>
-      </div>
-      <div class="botoes">
-        <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in4', '1')">LIGAR</button>
-        <button class="btn-off" onclick="acionarRele('casaEu/casa/rele/in4', '0')">DESLIGAR</button>
+  <div id="overlaySenha" class="overlay">
+    <div class="modal">
+      <h3>Senha necessária</h3>
+      <p id="textoSenha"></p>
+      <input id="campoSenha" type="password" autocomplete="off" placeholder="Digite a senha">
+      <div id="erroSenha" class="erro"></div>
+      <div class="botoes-modal">
+        <button id="btnCancelar" class="btn-cancelar">CANCELAR</button>
+        <button id="btnConfirmar" class="btn-confirmar">CONFIRMAR</button>
       </div>
     </div>
   </div>
 
   <script>
+    // ---------------------------------------------------------------
+    // CONFIGURAÇÃO (igual ao App.js e ao ESP32)
+    // ---------------------------------------------------------------
+    const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+    const BASE = 'casaEu/casa/rele';
+    const TOPICO_DISPONIBILIDADE = BASE + '/disponibilidade';
+
+    // Hash SHA-256 da senha (a senha em si não fica escrita no código).
+    // Senha atual: casa1234  -> TROQUE! Para gerar o hash de outra senha,
+    // abra esta página, aperte F12, vá em "Console" e digite:
+    //   gerarHash('suaNovaSenha')
+    // Depois cole o resultado abaixo.
+    const SENHA_HASH = 'c5e7f5250df1bd70fff81d0b674b1dd02629391ab389b130c726eb4dc4383dc1';
+    const DESBLOQUEIO_MS = 2 * 60 * 1000; // lembra a senha por 2 minutos
+    const MAX_TENTATIVAS = 5;             // depois disso, trava por 30 s
+    const BLOQUEIO_MS = 30 * 1000;
+
+    // Para adicionar um relé novo, inclua uma linha aqui.
+    // protegido: true = pede senha para ligar e desligar
+    const RELES = [
+      { id: 'in1', nome: 'Computador', protegido: true },
+      { id: 'in2', nome: 'Lâmpada 3' },
+      { id: 'in3', nome: 'Luz da Sala' },
+      { id: 'in4', nome: 'Refletor Externo' },
+    ].map((r) => ({
+      ...r,
+      cmdTopic: BASE + '/' + r.id,
+      statusTopic: BASE + '/' + r.id + '/status',
+    }));
+
+    // ---------------------------------------------------------------
+    // INTERFACE
+    // ---------------------------------------------------------------
     const statusDiv = document.getElementById('statusConexao');
     const avisoEsp = document.getElementById('avisoEsp');
+    const lista = document.getElementById('lista-reles');
+
+    RELES.forEach((r) => {
+      const card = document.createElement('div');
+      card.id = 'card-' + r.id;
+      card.className = 'card-rele';
+      card.innerHTML =
+        '<div class="cabecalho-card">' +
+          '<h3></h3>' +
+          '<span id="badge-' + r.id + '" class="badge">AGUARDANDO</span>' +
+        '</div>' +
+        '<div class="botoes">' +
+          '<button class="btn-on" disabled>LIGAR</button>' +
+          '<button class="btn-off" disabled>DESLIGAR</button>' +
+        '</div>';
+      card.querySelector('h3').textContent = r.nome;
+      if (r.protegido) {
+        const cad = document.createElement('span');
+        cad.className = 'cadeado';
+        cad.textContent = '🔒';
+        card.querySelector('h3').appendChild(cad);
+      }
+      card.querySelector('.btn-on').addEventListener('click', () => pedirAcao(r, '1'));
+      card.querySelector('.btn-off').addEventListener('click', () => pedirAcao(r, '0'));
+      lista.appendChild(card);
+    });
+
+    function habilitarBotoes(habilitar) {
+      document.querySelectorAll('.botoes button').forEach((b) => {
+        b.disabled = !habilitar;
+      });
+    }
 
     function atualizarDisponibilidadeEsp(estado) {
       if (estado === 'online') {
@@ -156,53 +253,6 @@
         avisoEsp.className = 'aviso-esp aviso-esp-offline';
       }
     }
-
-    const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
-      clientId: 'web-' + Math.random().toString(16).substr(2, 8),
-      clean: true,
-      connectTimeout: 5000
-    });
-
-    client.on('connect', () => {
-      statusDiv.textContent = 'Conectado (EMQX)';
-      statusDiv.className = 'status-broker online';
-
-      client.subscribe('casaEu/casa/rele/disponibilidade');
-      client.subscribe('casaEu/casa/rele/in2/status');
-      client.subscribe('casaEu/casa/rele/in3/status');
-      client.subscribe('casaEu/casa/rele/in4/status');
-    });
-
-    client.on('message', (topic, message) => {
-      const valor = message.toString().trim();
-      if (topic === 'casaEu/casa/rele/disponibilidade') {
-        atualizarDisponibilidadeEsp(valor);
-      } else if (topic === 'casaEu/casa/rele/in2/status') {
-        atualizarVisual('card-in2', 'badge-in2', valor === '1');
-      } else if (topic === 'casaEu/casa/rele/in3/status') {
-        atualizarVisual('card-in3', 'badge-in3', valor === '1');
-      } else if (topic === 'casaEu/casa/rele/in4/status') {
-        atualizarVisual('card-in4', 'badge-in4', valor === '1');
-      }
-    });
-
-    client.on('error', (err) => {
-      statusDiv.textContent = 'Erro MQTT: ' + err.message;
-      statusDiv.className = 'status-broker offline';
-    });
-
-    client.on('close', () => {
-      statusDiv.textContent = 'Conexão fechada';
-      statusDiv.className = 'status-broker offline';
-    });
-
-    window.acionarRele = function(topico, comando) {
-      if (client.connected) {
-        client.publish(topico, comando);
-      } else {
-        alert('Aguarde a conexão com o servidor.');
-      }
-    };
 
     function atualizarVisual(cardId, badgeId, isLigado) {
       const card = document.getElementById(cardId);
@@ -217,6 +267,152 @@
         badge.className = 'badge badge-off';
       }
     }
+
+    // ---------------------------------------------------------------
+    // MQTT
+    // ---------------------------------------------------------------
+    const client = mqtt.connect(BROKER_URL, {
+      clientId: 'web-' + Math.random().toString(16).slice(2, 10),
+      clean: true,
+      connectTimeout: 5000,
+      reconnectPeriod: 3000
+    });
+
+    client.on('connect', () => {
+      statusDiv.textContent = 'Conectado ao broker';
+      statusDiv.className = 'status-broker online';
+      habilitarBotoes(true);
+
+      client.subscribe(TOPICO_DISPONIBILIDADE);
+      RELES.forEach((r) => client.subscribe(r.statusTopic));
+    });
+
+    client.on('message', (topic, message) => {
+      const valor = message.toString().trim();
+
+      if (topic === TOPICO_DISPONIBILIDADE) {
+        atualizarDisponibilidadeEsp(valor);
+        return;
+      }
+
+      const rele = RELES.find((r) => r.statusTopic === topic);
+      if (rele) {
+        atualizarVisual('card-' + rele.id, 'badge-' + rele.id, valor === '1');
+      }
+    });
+
+    client.on('error', (err) => {
+      statusDiv.textContent = 'Erro MQTT: ' + err.message;
+      statusDiv.className = 'status-broker offline';
+      habilitarBotoes(false);
+    });
+
+    client.on('close', () => {
+      statusDiv.textContent = 'Desconectado, reconectando...';
+      statusDiv.className = 'status-broker offline';
+      habilitarBotoes(false);
+    });
+
+    function acionarRele(topico, comando) {
+      if (client.connected) {
+        client.publish(topico, comando);
+      }
+    }
+
+    // ---------------------------------------------------------------
+    // SENHA PARA RELÉS PROTEGIDOS
+    // ---------------------------------------------------------------
+    async function sha256(texto) {
+      if (!window.crypto || !window.crypto.subtle) {
+        throw new Error('Abra a página por HTTPS para usar a senha.');
+      }
+      const dados = new TextEncoder().encode(texto);
+      const hash = await crypto.subtle.digest('SHA-256', dados);
+      return Array.from(new Uint8Array(hash))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    // Ajuda para trocar a senha (use no console do navegador)
+    window.gerarHash = async function (senha) {
+      const h = await sha256(senha);
+      console.log(h);
+      return h;
+    };
+
+    const overlay = document.getElementById('overlaySenha');
+    const campoSenha = document.getElementById('campoSenha');
+    const erroSenha = document.getElementById('erroSenha');
+    const textoSenha = document.getElementById('textoSenha');
+
+    let acaoPendente = null;
+    let desbloqueadoAte = 0;
+    let tentativas = 0;
+    let bloqueadoAte = 0;
+
+    function fecharModal() {
+      overlay.classList.remove('aberto');
+      campoSenha.value = '';
+      erroSenha.textContent = '';
+      acaoPendente = null;
+    }
+
+    function pedirAcao(rele, comando) {
+      if (!rele.protegido || Date.now() < desbloqueadoAte) {
+        acionarRele(rele.cmdTopic, comando);
+        return;
+      }
+      acaoPendente = { rele, comando };
+      textoSenha.textContent =
+        (comando === '1' ? 'Ligar ' : 'Desligar ') + rele.nome;
+      erroSenha.textContent = '';
+      overlay.classList.add('aberto');
+      campoSenha.focus();
+    }
+
+    async function confirmarSenha() {
+      if (!acaoPendente) return;
+
+      const agora = Date.now();
+      if (agora < bloqueadoAte) {
+        const seg = Math.ceil((bloqueadoAte - agora) / 1000);
+        erroSenha.textContent = 'Muitas tentativas. Aguarde ' + seg + 's.';
+        return;
+      }
+
+      let ok = false;
+      try {
+        ok = (await sha256(campoSenha.value)) === SENHA_HASH;
+      } catch (e) {
+        erroSenha.textContent = e.message;
+        return;
+      }
+
+      if (ok) {
+        tentativas = 0;
+        desbloqueadoAte = Date.now() + DESBLOQUEIO_MS;
+        const { rele, comando } = acaoPendente;
+        fecharModal();
+        acionarRele(rele.cmdTopic, comando);
+      } else {
+        tentativas++;
+        campoSenha.value = '';
+        if (tentativas >= MAX_TENTATIVAS) {
+          bloqueadoAte = Date.now() + BLOQUEIO_MS;
+          tentativas = 0;
+          erroSenha.textContent = 'Muitas tentativas. Aguarde 30s.';
+        } else {
+          erroSenha.textContent = 'Senha incorreta.';
+        }
+      }
+    }
+
+    document.getElementById('btnConfirmar').addEventListener('click', confirmarSenha);
+    document.getElementById('btnCancelar').addEventListener('click', fecharModal);
+    campoSenha.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') confirmarSenha();
+      if (e.key === 'Escape') fecharModal();
+    });
   </script>
 </body>
 </html>
