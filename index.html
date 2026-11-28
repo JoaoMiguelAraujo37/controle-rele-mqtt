@@ -112,6 +112,38 @@
     .btn-on { background-color: #2e7d32; color: white; }
     .btn-off { background-color: #c62828; color: white; }
 
+    .area-power { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .area-power small { font-size: 12px; color: #888; }
+    .btn-power {
+      flex: none;
+      width: 84px;
+      height: 84px;
+      padding: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #3a3a3a, #1a1a1a);
+      border: 3px solid #555;
+      box-shadow: 0 6px 0 #0d0d0d, 0 10px 14px rgba(0,0,0,0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.08s, box-shadow 0.08s, border-color 0.2s;
+    }
+    .btn-power svg {
+      width: 40px;
+      height: 40px;
+      fill: none;
+      stroke: #ddd;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      transition: stroke 0.2s;
+    }
+    .btn-power:active, .btn-power.pressionado {
+      transform: translateY(5px);
+      box-shadow: 0 1px 0 #0d0d0d, inset 0 3px 8px rgba(0,0,0,0.7);
+    }
+    .btn-power.pressionado { border-color: #4caf50; }
+    .btn-power.pressionado svg { stroke: #4caf50; }
+
     .cadeado { font-size: 13px; margin-left: 6px; opacity: 0.7; }
 
     .overlay {
@@ -194,9 +226,10 @@
     const BLOQUEIO_MS = 30 * 1000;
 
     // Para adicionar um relé novo, inclua uma linha aqui.
-    // protegido: true = pede senha para ligar e desligar
+    // protegido: true = pede senha antes de acionar
+    // pulso: true      = botão power (aperta e solta sozinho)
     const RELES = [
-      { id: 'in1', nome: 'Computador', protegido: true },
+      { id: 'in1', nome: 'Computador', protegido: true, pulso: true },
       { id: 'in2', nome: 'Lâmpada 3' },
       { id: 'in3', nome: 'Luz da Sala' },
       { id: 'in4', nome: 'Refletor Externo' },
@@ -213,19 +246,38 @@
     const avisoEsp = document.getElementById('avisoEsp');
     const lista = document.getElementById('lista-reles');
 
+    const ICONE_POWER =
+      '<svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>';
+
     RELES.forEach((r) => {
       const card = document.createElement('div');
       card.id = 'card-' + r.id;
       card.className = 'card-rele';
-      card.innerHTML =
-        '<div class="cabecalho-card">' +
-          '<h3></h3>' +
-          '<span id="badge-' + r.id + '" class="badge">AGUARDANDO</span>' +
-        '</div>' +
-        '<div class="botoes">' +
-          '<button class="btn-on" disabled>LIGAR</button>' +
-          '<button class="btn-off" disabled>DESLIGAR</button>' +
-        '</div>';
+
+      if (r.pulso) {
+        card.innerHTML =
+          '<div class="cabecalho-card">' +
+            '<h3></h3>' +
+            '<span id="badge-' + r.id + '" class="badge">PRONTO</span>' +
+          '</div>' +
+          '<div class="area-power">' +
+            '<button class="btn-power" id="power-' + r.id + '" aria-label="Botão power" disabled>' +
+              ICONE_POWER +
+            '</button>' +
+            '<small>Toque para apertar o botão power</small>' +
+          '</div>';
+      } else {
+        card.innerHTML =
+          '<div class="cabecalho-card">' +
+            '<h3></h3>' +
+            '<span id="badge-' + r.id + '" class="badge">AGUARDANDO</span>' +
+          '</div>' +
+          '<div class="botoes">' +
+            '<button class="btn-on" disabled>LIGAR</button>' +
+            '<button class="btn-off" disabled>DESLIGAR</button>' +
+          '</div>';
+      }
+
       card.querySelector('h3').textContent = r.nome;
       if (r.protegido) {
         const cad = document.createElement('span');
@@ -233,13 +285,18 @@
         cad.textContent = '🔒';
         card.querySelector('h3').appendChild(cad);
       }
-      card.querySelector('.btn-on').addEventListener('click', () => pedirAcao(r, '1'));
-      card.querySelector('.btn-off').addEventListener('click', () => pedirAcao(r, '0'));
+
+      if (r.pulso) {
+        card.querySelector('.btn-power').addEventListener('click', () => pedirAcao(r, '1'));
+      } else {
+        card.querySelector('.btn-on').addEventListener('click', () => pedirAcao(r, '1'));
+        card.querySelector('.btn-off').addEventListener('click', () => pedirAcao(r, '0'));
+      }
       lista.appendChild(card);
     });
 
     function habilitarBotoes(habilitar) {
-      document.querySelectorAll('.botoes button').forEach((b) => {
+      document.querySelectorAll('.botoes button, .btn-power').forEach((b) => {
         b.disabled = !habilitar;
       });
     }
@@ -252,6 +309,14 @@
         avisoEsp.textContent = 'Aviso: ESP32 offline';
         avisoEsp.className = 'aviso-esp aviso-esp-offline';
       }
+    }
+
+    function atualizarPulso(r, apertado) {
+      const btn = document.getElementById('power-' + r.id);
+      const badge = document.getElementById('badge-' + r.id);
+      btn.classList.toggle('pressionado', apertado);
+      badge.textContent = apertado ? 'ACIONANDO' : 'PRONTO';
+      badge.className = apertado ? 'badge badge-on' : 'badge';
     }
 
     function atualizarVisual(cardId, badgeId, isLigado) {
@@ -297,7 +362,11 @@
 
       const rele = RELES.find((r) => r.statusTopic === topic);
       if (rele) {
-        atualizarVisual('card-' + rele.id, 'badge-' + rele.id, valor === '1');
+        if (rele.pulso) {
+          atualizarPulso(rele, valor === '1');
+        } else {
+          atualizarVisual('card-' + rele.id, 'badge-' + rele.id, valor === '1');
+        }
       }
     });
 
@@ -364,7 +433,7 @@
       }
       acaoPendente = { rele, comando };
       textoSenha.textContent =
-        (comando === '1' ? 'Ligar ' : 'Desligar ') + rele.nome;
+        (rele.pulso ? 'Apertar o botão power: ' : comando === '1' ? 'Ligar ' : 'Desligar ') + rele.nome;
       erroSenha.textContent = '';
       overlay.classList.add('aberto');
       campoSenha.focus();
