@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-PT">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1e1e1e">
   <title>Automação Residencial - EMQX</title>
 
+  <link rel="manifest" href="manifest.json">
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 
   <style>
@@ -105,7 +107,11 @@
       cursor: pointer;
       transition: transform 0.1s, opacity 0.2s;
     }
-    button:active { transform: scale(0.96); }
+    button:active:not(:disabled) { transform: scale(0.96); }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
     .btn-on { background-color: #2e7d32; color: white; }
     .btn-off { background-color: #c62828; color: white; }
   </style>
@@ -114,14 +120,14 @@
 
   <div class="container">
     <h2>Minha Casa</h2>
-    <div id="statusConexao" class="status-broker offline">Conectando ao servidor...</div>
-    <div id="avisoEsp" class="aviso-esp">Aguardando status do ESP32...</div>
+    <div id="statusConexao" class="status-broker offline">A ligar ao servidor...</div>
+    <div id="avisoEsp" class="aviso-esp">A aguardar estado do ESP32...</div>
 
     <!-- Card 1: IN2 (D27) -->
     <div id="card-in2" class="card-rele">
       <div class="cabecalho-card">
         <h3>Lâmpada 3</h3>
-        <span id="badge-in2" class="badge">AGUARDANDO</span>
+        <span id="badge-in2" class="badge">A AGUARDAR</span>
       </div>
       <div class="botoes">
         <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in2', '1')">LIGAR</button>
@@ -133,7 +139,7 @@
     <div id="card-in3" class="card-rele">
       <div class="cabecalho-card">
         <h3>Luz da Sala</h3>
-        <span id="badge-in3" class="badge">AGUARDANDO</span>
+        <span id="badge-in3" class="badge">A AGUARDAR</span>
       </div>
       <div class="botoes">
         <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in3', '1')">LIGAR</button>
@@ -145,7 +151,7 @@
     <div id="card-in4" class="card-rele">
       <div class="cabecalho-card">
         <h3>Refletor Externo</h3>
-        <span id="badge-in4" class="badge">AGUARDANDO</span>
+        <span id="badge-in4" class="badge">A AGUARDAR</span>
       </div>
       <div class="botoes">
         <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in4', '1')">LIGAR</button>
@@ -155,24 +161,43 @@
   </div>
 
   <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
     const statusDiv = document.getElementById('statusConexao');
     const avisoEsp = document.getElementById('avisoEsp');
+    let espOnline = false;
+
+    function definirBotoesAtivos(ativo) {
+      document.querySelectorAll('.botoes button').forEach((btn) => {
+        btn.disabled = !ativo;
+      });
+    }
 
     function atualizarDisponibilidadeEsp(estado) {
       if (estado === 'online') {
+        espOnline = true;
         avisoEsp.textContent = 'ESP32 online e pronto';
         avisoEsp.className = 'aviso-esp aviso-esp-online';
+        definBotoesAtivos(true);
       } else {
+        espOnline = false;
         avisoEsp.textContent = 'Aviso: ESP32 offline (sem energia ou sem rede)';
         avisoEsp.className = 'aviso-esp aviso-esp-offline';
+        definBotoesAtivos(false);
       }
     }
+
+    definBotoesAtivos(false);
 
     if (typeof mqtt === 'undefined') {
       statusDiv.textContent = 'Erro: Biblioteca MQTT não carregou (Verifique a internet)';
     } else {
       const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
-      const clientId = 'web-' + Math.random().toString(16).substr(2, 8);
+      const clientId = 'app-' + Math.random().toString(16).substr(2, 8);
 
       const client = mqtt.connect(brokerUrl, {
         clientId: clientId,
@@ -181,7 +206,7 @@
       });
 
       client.on('connect', () => {
-        statusDiv.textContent = 'Conectado (EMQX)';
+        statusDiv.textContent = 'Ligado (EMQX)';
         statusDiv.className = 'status-broker online';
 
         client.subscribe('casaEu/casa/rele/disponibilidade');
@@ -206,18 +231,24 @@
       client.on('error', (err) => {
         statusDiv.textContent = 'Erro MQTT: ' + err.message;
         statusDiv.className = 'status-broker offline';
+        definBotoesAtivos(false);
       });
 
       client.on('close', () => {
-        statusDiv.textContent = 'Conexão fechada (Tentando reconectar...)';
+        statusDiv.textContent = 'Ligação fechada (A tentar religar...)';
         statusDiv.className = 'status-broker offline';
+        definBotoesAtivos(false);
       });
 
       window.acionarRele = function(topico, comando) {
+        if (!espOnline) {
+          alert('O ESP32 está offline no momento.');
+          return;
+        }
         if (client.connected) {
           client.publish(topico, comando);
         } else {
-          alert('Aguarde a conexão com o servidor.');
+          alert('Aguarde a ligação com o servidor.');
         }
       };
     }
