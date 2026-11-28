@@ -1,14 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-PT">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#1e1e1e">
-  <title>Automação Residencial - EMQX</title>
-
-  <link rel="manifest" href="manifest.json">
+  <title>Minha Casa - Controle MQTT</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-
   <style>
     body {
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -22,7 +18,7 @@
     }
     .container {
       background-color: #1e1e1e;
-      padding: 25px;
+      padding: 24px;
       border-radius: 14px;
       box-shadow: 0 6px 20px rgba(0,0,0,0.6);
       width: 330px;
@@ -31,7 +27,7 @@
     .status-broker {
       font-size: 13px;
       font-weight: bold;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       padding: 8px;
       border-radius: 8px;
       background-color: #2a2a2a;
@@ -64,7 +60,7 @@
       background-color: #262626;
       padding: 16px;
       border-radius: 10px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       border-left: 6px solid #555;
       transition: border-color 0.3s ease;
     }
@@ -79,8 +75,7 @@
     }
     .cabecalho-card h3 {
       margin: 0;
-      font-size: 18px;
-      color: #f0f0f0;
+      font-size: 17px;
     }
     .badge {
       font-size: 12px;
@@ -93,41 +88,31 @@
     .badge-on { background-color: rgba(76, 175, 80, 0.2); color: #4caf50; }
     .badge-off { background-color: rgba(244, 67, 54, 0.2); color: #f44336; }
 
-    .botoes {
-      display: flex;
-      gap: 10px;
-    }
+    .botoes { display: flex; gap: 10px; }
     button {
       flex: 1;
       padding: 12px;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: bold;
       border: none;
       border-radius: 6px;
       cursor: pointer;
-      transition: transform 0.1s, opacity 0.2s;
     }
-    button:active:not(:disabled) { transform: scale(0.96); }
-    button:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
+    button:active { transform: scale(0.96); }
     .btn-on { background-color: #2e7d32; color: white; }
     .btn-off { background-color: #c62828; color: white; }
   </style>
 </head>
 <body>
-
   <div class="container">
     <h2>Minha Casa</h2>
-    <div id="statusConexao" class="status-broker offline">A ligar ao servidor...</div>
-    <div id="avisoEsp" class="aviso-esp">A aguardar estado do ESP32...</div>
+    <div id="statusConexao" class="status-broker offline">Conectando ao servidor...</div>
+    <div id="avisoEsp" class="aviso-esp">Aguardando status do ESP32...</div>
 
-    <!-- Card 1: IN2 (D27) -->
     <div id="card-in2" class="card-rele">
       <div class="cabecalho-card">
         <h3>Lâmpada 3</h3>
-        <span id="badge-in2" class="badge">A AGUARDAR</span>
+        <span id="badge-in2" class="badge">AGUARDANDO</span>
       </div>
       <div class="botoes">
         <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in2', '1')">LIGAR</button>
@@ -135,11 +120,10 @@
       </div>
     </div>
 
-    <!-- Card 2: IN3 (D13) -->
     <div id="card-in3" class="card-rele">
       <div class="cabecalho-card">
         <h3>Luz da Sala</h3>
-        <span id="badge-in3" class="badge">A AGUARDAR</span>
+        <span id="badge-in3" class="badge">AGUARDANDO</span>
       </div>
       <div class="botoes">
         <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in3', '1')">LIGAR</button>
@@ -147,11 +131,10 @@
       </div>
     </div>
 
-    <!-- Card 3: IN4 (D14) -->
     <div id="card-in4" class="card-rele">
       <div class="cabecalho-card">
         <h3>Refletor Externo</h3>
-        <span id="badge-in4" class="badge">A AGUARDAR</span>
+        <span id="badge-in4" class="badge">AGUARDANDO</span>
       </div>
       <div class="botoes">
         <button class="btn-on" onclick="acionarRele('casaEu/casa/rele/in4', '1')">LIGAR</button>
@@ -161,102 +144,69 @@
   </div>
 
   <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
-    }
-
     const statusDiv = document.getElementById('statusConexao');
     const avisoEsp = document.getElementById('avisoEsp');
-    let espOnline = false;
-
-    function definirBotoesAtivos(ativo) {
-      document.querySelectorAll('.botoes button').forEach((btn) => {
-        btn.disabled = !ativo;
-      });
-    }
 
     function atualizarDisponibilidadeEsp(estado) {
       if (estado === 'online') {
-        espOnline = true;
         avisoEsp.textContent = 'ESP32 online e pronto';
         avisoEsp.className = 'aviso-esp aviso-esp-online';
-        definirBotoesAtivos(true);
       } else {
-        espOnline = false;
-        avisoEsp.textContent = 'Aviso: ESP32 offline (sem energia ou sem rede)';
+        avisoEsp.textContent = 'Aviso: ESP32 offline';
         avisoEsp.className = 'aviso-esp aviso-esp-offline';
-        definirBotoesAtivos(false);
       }
     }
 
-    definirBotoesAtivos(false);
+    const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+      clientId: 'web-' + Math.random().toString(16).substr(2, 8),
+      clean: true,
+      connectTimeout: 5000
+    });
 
-    if (typeof mqtt === 'undefined') {
-      statusDiv.textContent = 'Erro: Biblioteca MQTT não carregou (Verifique a internet)';
-    } else {
-      const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
-      const clientId = 'app-' + Math.random().toString(16).substr(2, 8);
+    client.on('connect', () => {
+      statusDiv.textContent = 'Conectado (EMQX)';
+      statusDiv.className = 'status-broker online';
 
-      const client = mqtt.connect(brokerUrl, {
-        clientId: clientId,
-        clean: true,
-        connectTimeout: 5000
-      });
+      client.subscribe('casaEu/casa/rele/disponibilidade');
+      client.subscribe('casaEu/casa/rele/in2/status');
+      client.subscribe('casaEu/casa/rele/in3/status');
+      client.subscribe('casaEu/casa/rele/in4/status');
+    });
 
-      client.on('connect', () => {
-        statusDiv.textContent = 'Ligado (EMQX)';
-        statusDiv.className = 'status-broker online';
+    client.on('message', (topic, message) => {
+      const valor = message.toString().trim();
+      if (topic === 'casaEu/casa/rele/disponibilidade') {
+        atualizarDisponibilidadeEsp(valor);
+      } else if (topic === 'casaEu/casa/rele/in2/status') {
+        atualizarVisual('card-in2', 'badge-in2', valor === '1');
+      } else if (topic === 'casaEu/casa/rele/in3/status') {
+        atualizarVisual('card-in3', 'badge-in3', valor === '1');
+      } else if (topic === 'casaEu/casa/rele/in4/status') {
+        atualizarVisual('card-in4', 'badge-in4', valor === '1');
+      }
+    });
 
-        client.subscribe('casaEu/casa/rele/disponibilidade');
-        client.subscribe('casaEu/casa/rele/in2/status');
-        client.subscribe('casaEu/casa/rele/in3/status');
-        client.subscribe('casaEu/casa/rele/in4/status');
-      });
+    client.on('error', (err) => {
+      statusDiv.textContent = 'Erro MQTT: ' + err.message;
+      statusDiv.className = 'status-broker offline';
+    });
 
-      client.on('message', (topic, message) => {
-        const valor = message.toString().trim();
-        if (topic === 'casaEu/casa/rele/disponibilidade') {
-          atualizarDisponibilidadeEsp(valor);
-        } else if (topic === 'casaEu/casa/rele/in2/status') {
-          atualizarVisual('card-in2', 'badge-in2', valor === '1');
-        } else if (topic === 'casaEu/casa/rele/in3/status') {
-          atualizarVisual('card-in3', 'badge-in3', valor === '1');
-        } else if (topic === 'casaEu/casa/rele/in4/status') {
-          atualizarVisual('card-in4', 'badge-in4', valor === '1');
-        }
-      });
+    client.on('close', () => {
+      statusDiv.textContent = 'Conexão fechada';
+      statusDiv.className = 'status-broker offline';
+    });
 
-      client.on('error', (err) => {
-        statusDiv.textContent = 'Erro MQTT: ' + err.message;
-        statusDiv.className = 'status-broker offline';
-        definirBotoesAtivos(false);
-      });
-
-      client.on('close', () => {
-        statusDiv.textContent = 'Ligação fechada (A tentar religar...)';
-        statusDiv.className = 'status-broker offline';
-        definirBotoesAtivos(false);
-      });
-
-      window.acionarRele = function(topico, comando) {
-        if (!espOnline) {
-          alert('O ESP32 está offline no momento.');
-          return;
-        }
-        if (client.connected) {
-          client.publish(topico, comando);
-        } else {
-          alert('Aguarde a ligação com o servidor.');
-        }
-      };
-    }
+    window.acionarRele = function(topico, comando) {
+      if (client.connected) {
+        client.publish(topico, comando);
+      } else {
+        alert('Aguarde a conexão com o servidor.');
+      }
+    };
 
     function atualizarVisual(cardId, badgeId, isLigado) {
       const card = document.getElementById(cardId);
       const badge = document.getElementById(badgeId);
-
       if (isLigado) {
         card.className = 'card-rele card-ligado';
         badge.textContent = 'LIGADO';
@@ -268,6 +218,5 @@
       }
     }
   </script>
-
 </body>
 </html>
