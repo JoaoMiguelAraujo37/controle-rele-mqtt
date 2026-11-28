@@ -182,16 +182,16 @@
         espOnline = true;
         avisoEsp.textContent = 'ESP32 online e pronto';
         avisoEsp.className = 'aviso-esp aviso-esp-online';
-        definBotoesAtivos(true);
+        definirBotoesAtivos(true);
       } else {
         espOnline = false;
         avisoEsp.textContent = 'Aviso: ESP32 offline (sem energia ou sem rede)';
         avisoEsp.className = 'aviso-esp aviso-esp-offline';
-        definBotoesAtivos(false);
+        definirBotoesAtivos(false);
       }
     }
 
-    definBotoesAtivos(false);
+    definirBotoesAtivos(false);
 
     if (typeof mqtt === 'undefined') {
       statusDiv.textContent = 'Erro: Biblioteca MQTT não carregou (Verifique a internet)';
@@ -231,13 +231,13 @@
       client.on('error', (err) => {
         statusDiv.textContent = 'Erro MQTT: ' + err.message;
         statusDiv.className = 'status-broker offline';
-        definBotoesAtivos(false);
+        definirBotoesAtivos(false);
       });
 
       client.on('close', () => {
         statusDiv.textContent = 'Ligação fechada (A tentar religar...)';
         statusDiv.className = 'status-broker offline';
-        definBotoesAtivos(false);
+        definirBotoesAtivos(false);
       });
 
       window.acionarRele = function(topico, comando) {
