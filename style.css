@@ -1,8 +1,6 @@
 @font-face {
   font-family: 'BeautifulBarbies';
-  src: url('./beautiful_barbies/Beautiful/Barbies.otf') format('opentype');
-  /* Se converteu para woff2, use a linha abaixo no lugar: */
-  /* src: url('../assets/fonts/BeautifulBarbies.woff2') format('woff2'); */
+  src: url('./beautiful_barbies/Barbies.otf') format('opentype');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
