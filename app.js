@@ -1,4 +1,31 @@
 // ---------------------------------------------------------------
+// AUTO-ATUALIZAÇÃO DE VERSÃO
+// Mude este valor (ex: '1.0.2', '1.0.3') a cada deploy no GitHub
+// ---------------------------------------------------------------
+const APP_VERSION = '1.0.1';
+
+(function verificarAtualizacao() {
+  const chave = 'casa_barbie_app_version';
+  try {
+    const versaoSalva = localStorage.getItem(chave);
+    if (versaoSalva && versaoSalva !== APP_VERSION) {
+      localStorage.setItem(chave, APP_VERSION);
+      // Usa parâmetro na URL para forçar o navegador a buscar arquivos frescos
+      const url = new URL(window.location.href);
+      url.searchParams.set('v', APP_VERSION);
+      window.location.replace(url.toString());
+      return;
+    }
+    localStorage.setItem(chave, APP_VERSION);
+  } catch (e) {
+    // Se localStorage estiver bloqueado, segue normalmente sem travar o app
+  }
+})();
+
+
+
+
+// ---------------------------------------------------------------
 // CONFIGURAÇÃO (igual ao ESP32)
 // ---------------------------------------------------------------
 const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
