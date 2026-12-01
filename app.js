@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------
 // AUTO-ATUALIZAÇÃO DE VERSÃO
 // Mude este valor (ex: '1.0.2', '1.0.3') a cada deploy no GitHub
+// e mantenha o mesmo valor no arquivo version.json na raiz.
 // ---------------------------------------------------------------
 const APP_VERSION = '1.0.1';
 
@@ -21,6 +22,36 @@ const APP_VERSION = '1.0.1';
     // Se localStorage estiver bloqueado, segue normalmente sem travar o app
   }
 })();
+
+let atualizandoPagina = false;
+
+async function checarDeployNovo() {
+  if (atualizandoPagina) return;
+  try {
+    const resp = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!resp.ok) return;
+    const dados = await resp.json();
+    if (dados.version && String(dados.version) !== String(APP_VERSION)) {
+      atualizandoPagina = true;
+      try {
+        localStorage.setItem('casa_barbie_app_version', String(dados.version));
+      } catch (e) {}
+      const url = new URL(window.location.href);
+      url.searchParams.set('v', String(dados.version));
+      window.location.replace(url.toString());
+    }
+  } catch (e) {
+    // Ignora falhas temporárias de rede
+  }
+}
+
+checarDeployNovo();
+setInterval(checarDeployNovo, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    checarDeployNovo();
+  }
+});
 
 
 
