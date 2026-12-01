@@ -375,3 +375,11 @@ campoSenha.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') confirmarSenha();
   if (e.key === 'Escape') fecharModal();
 });
+// Trava zoom por gesto e menu de contexto (comportamento de app)
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
+  document.addEventListener(ev, (e) => e.preventDefault())
+);
+document.addEventListener('touchmove', (e) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+document.addEventListener('contextmenu', (e) => e.preventDefault());

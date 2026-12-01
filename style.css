@@ -18,7 +18,18 @@
   --erro: #ef5b4c;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body {
+  height: 100%;
+  overflow: hidden;              /* sem rolagem */
+  overscroll-behavior: none;     /* sem "puxar" a tela */
+  touch-action: manipulation;    /* sem zoom por toque duplo/pinça */
+  -webkit-user-select: none;
+  user-select: none;             /* sem selecionar texto */
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+input { -webkit-user-select: text; user-select: text; }  /* senha continua digitável */
 body {
   margin: 0;
   font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -31,7 +42,7 @@ body {
   padding: 24px 16px;
   padding-top: calc(24px + env(safe-area-inset-top, 0px));
   padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  min-height: 100%;
+  height: 100dvh;
 }
 
 /* ---------- placa ---------- */
@@ -74,6 +85,7 @@ body {
   flex-direction: column;
   align-items: center;
   margin: -6px 0 22px;
+  max-width: 100%;
 }
 .marca img, .marca svg {
   width: auto; height: 104px;
@@ -83,8 +95,9 @@ body {
 h1 {
   margin: 2px 0 0;
   font-family: 'BeautifulBarbies', cursive;
-  font-size: 3rem;
-  font-weight: 400;
+  font-size: clamp(2rem, 11vw, 3rem);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   line-height: 1.05;
   color: #ff3d96;
   text-align: center;
