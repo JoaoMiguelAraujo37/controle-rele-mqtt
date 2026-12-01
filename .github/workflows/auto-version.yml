@@ -1,0 +1,49 @@
+name: Auto Version
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'version.json'
+      - '.github/workflows/auto-version.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  bump-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Bump version in app.js and version.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const appPath = "app.js";
+            let code = fs.readFileSync(appPath, "utf8");
+            const match = code.match(/const APP_VERSION\s*=\s*[\x27"]([^\x27"]+)[\x27"]/);
+            const current = match ? match[1] : "1.0.2";
+            const parts = current.split(".").map(Number);
+            if (parts.length === 3 && parts.every(n => !Number.isNaN(n))) {
+              parts[2] += 1;
+            }
+            const next = parts.length === 3 ? parts.join(".") : String(Date.now());
+
+            code = code.replace(
+              /const APP_VERSION\s*=\s*[\x27"][^\x27"]*[\x27"]/,
+              `const APP_VERSION = \x27${next}\x27`
+            );
+            fs.writeFileSync(appPath, code, "utf8");
+            fs.writeFileSync("version.json", JSON.stringify({ version: next }, null, 2) + "\n", "utf8");
+          '
+
+      - name: Commit and push version bump
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.js version.json
+          git diff --staged --quiet || (git commit -m "chore: bump app version [skip ci]" && git push)
