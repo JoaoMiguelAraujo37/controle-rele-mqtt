@@ -2,7 +2,7 @@
 // AUTO-ATUALIZAÇÃO DE VERSÃO (SEM LOOP)
 // Mude este valor e o mesmo valor em version.json a cada deploy.
 // ---------------------------------------------------------------
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 
 (function limparParametroV() {
   try {
