@@ -3,7 +3,7 @@
 // Mude este valor (ex: '1.0.2', '1.0.3') a cada deploy no GitHub
 // e mantenha o mesmo valor no arquivo version.json na raiz.
 // ---------------------------------------------------------------
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0.2';
 
 (function verificarAtualizacao() {
   const chave = 'casa_barbie_app_version';
