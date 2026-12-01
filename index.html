@@ -2,218 +2,369 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Minha Casa - Controle MQTT</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Minha Casa</title>
 
   <!-- PWA -->
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#1e1e1e">
+  <meta name="theme-color" content="#34424c">
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Minha Casa">
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <style>
+    :root {
+      --parede: #34424c;
+      --parede-escura: #2a363f;
+      --placa: #dadfdb;
+      --placa-borda: #c3c9c5;
+      --tinta: #2b3238;
+      --tinta-suave: #5d676e;
+      --ambar: #ffb41f;
+      --azul: #38c4ff;
+      --ok: #5fd07a;
+      --erro: #ef5b4c;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
     body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: #121212;
-      color: #ffffff;
+      margin: 0;
+      font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      color: var(--tinta);
+      background:
+        radial-gradient(120% 80% at 50% 0%, #3d4d58 0%, var(--parede) 45%, var(--parede-escura) 100%);
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 100vh;
-      margin: 0;
+      padding: 24px 16px;
+      padding-top: calc(24px + env(safe-area-inset-top, 0px));
+      padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+      min-height: 100%;
     }
-    .container {
-      background-color: #1e1e1e;
-      padding: 24px;
-      border-radius: 14px;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.6);
-      width: 330px;
+
+    /* ---------- placa ---------- */
+    .placa {
+      position: relative;
+      width: min(100%, 380px);
+      padding: 40px 28px 36px;
+      border-radius: 22px;
+      background: linear-gradient(165deg, #e6eae7 0%, var(--placa) 55%, #cfd5d1 100%);
+      border: 1px solid var(--placa-borda);
+      box-shadow:
+        0 1px 0 #fff inset,
+        0 -2px 0 rgba(0,0,0,.06) inset,
+        0 2px 1px rgba(0,0,0,.25),
+        0 22px 40px -10px rgba(0,0,0,.55);
+    }
+    .parafuso {
+      position: absolute;
+      left: 50%;
+      width: 14px; height: 14px;
+      margin-left: -7px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #f6f7f6, #aeb5b1 70%);
+      box-shadow: 0 1px 1px rgba(0,0,0,.35), 0 0 0 2px rgba(0,0,0,.05);
+    }
+    .parafuso::after {
+      content: '';
+      position: absolute;
+      left: 2px; right: 2px; top: 50%;
+      height: 1.5px;
+      margin-top: -.75px;
+      background: #6d7571;
+      transform: rotate(var(--giro, 20deg));
+    }
+    .parafuso.topo { top: 12px; --giro: 25deg; }
+    .parafuso.base { bottom: 12px; --giro: -15deg; }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -.01em;
       text-align: center;
+      text-shadow: 0 1px 0 rgba(255,255,255,.7);
     }
-    .status-broker {
+
+    /* ---------- luzes de estado ---------- */
+    .estados {
+      display: flex;
+      justify-content: center;
+      gap: 22px;
+      margin-bottom: 30px;
       font-size: 13px;
-      font-weight: bold;
-      margin-bottom: 10px;
-      padding: 8px;
-      border-radius: 8px;
-      background-color: #2a2a2a;
+      color: var(--tinta-suave);
     }
-    .online { color: #4caf50; border: 1px solid #4caf50; }
-    .offline { color: #f44336; border: 1px solid #f44336; }
+    .estado { display: flex; align-items: center; gap: 8px; }
+    .lampada {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: #98a09b;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,.35), 0 1px 0 #fff;
+      transition: background .25s, box-shadow .25s;
+    }
+    .lampada.ok  { background: var(--ok);   box-shadow: 0 0 8px 1px rgba(95,208,122,.8), inset 0 1px 1px rgba(255,255,255,.5); }
+    .lampada.err { background: var(--erro); box-shadow: 0 0 8px 1px rgba(239,91,76,.7),  inset 0 1px 1px rgba(255,255,255,.4); }
 
-    .aviso-esp {
-      font-size: 13px;
-      font-weight: bold;
-      margin-bottom: 18px;
-      padding: 10px;
-      border-radius: 8px;
-      background-color: rgba(255, 152, 0, 0.15);
-      color: #ffb74d;
-      border: 1px solid #ff9800;
-    }
-    .aviso-esp-online {
-      background-color: rgba(76, 175, 80, 0.15);
-      color: #81c784;
-      border: 1px solid #4caf50;
-    }
-    .aviso-esp-offline {
-      background-color: rgba(244, 67, 54, 0.2);
-      color: #ff8a80;
-      border: 1px solid #f44336;
-    }
-
-    .card-rele {
-      background-color: #262626;
-      padding: 16px;
-      border-radius: 10px;
-      margin-bottom: 14px;
-      border-left: 6px solid #555;
-      transition: border-color 0.3s ease;
-    }
-    .card-ligado { border-left-color: #4caf50; }
-    .card-desligado { border-left-color: #f44336; }
-
-    .cabecalho-card {
+    /* ---------- interruptores ---------- */
+    .fileira {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
+      gap: 8px;
     }
-    .cabecalho-card h3 {
-      margin: 0;
-      font-size: 17px;
-    }
-    .badge {
-      font-size: 12px;
-      font-weight: bold;
-      padding: 4px 8px;
-      border-radius: 4px;
-      background-color: #333;
-      color: #aaa;
-    }
-    .badge-on { background-color: rgba(76, 175, 80, 0.2); color: #4caf50; }
-    .badge-off { background-color: rgba(244, 67, 54, 0.2); color: #f44336; }
-
-    .botoes { display: flex; gap: 10px; }
-    button {
+    .modulo {
       flex: 1;
-      padding: 12px;
-      font-size: 14px;
-      font-weight: bold;
-      border: none;
-      border-radius: 6px;
-      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
     }
-    button:active { transform: scale(0.96); }
-    button:disabled { opacity: 0.4; cursor: not-allowed; }
-    .btn-on { background-color: #2e7d32; color: white; }
-    .btn-off { background-color: #c62828; color: white; }
+    .rotulo {
+      font-size: 13.5px;
+      font-weight: 500;
+      line-height: 1.25;
+      text-align: center;
+      text-shadow: 0 1px 0 rgba(255,255,255,.65);
+    }
+    .rotulo svg { width: 11px; height: 11px; margin-left: 4px; vertical-align: -1px; opacity: .6; }
 
-    .area-power { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-    .area-power small { font-size: 12px; color: #888; }
-    .btn-power {
-      flex: none;
-      width: 84px;
-      height: 84px;
-      padding: 0;
+    .moldura {
+      width: 68px; height: 112px;
+      padding: 7px;
+      border: 0;
+      border-radius: 11px;
+      background: linear-gradient(#aab2ae, #bcc3bf);
+      box-shadow:
+        inset 0 3px 5px rgba(0,0,0,.3),
+        inset 0 -1px 0 rgba(255,255,255,.4),
+        0 1px 0 rgba(255,255,255,.9);
+      cursor: pointer;
+      perspective: 340px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .moldura:disabled { cursor: not-allowed; }
+    .moldura:disabled .tecla { opacity: .55; }
+    .moldura:focus-visible { outline: 3px solid #1f6fb2; outline-offset: 3px; }
+
+    .tecla {
+      position: relative;
+      display: block;
+      width: 100%; height: 100%;
+      border-radius: 7px;
+      background: linear-gradient(180deg, #d4d2ca 0%, #f6f5f0 55%, #fdfcf9 100%);
+      box-shadow: 0 3px 5px rgba(0,0,0,.28), inset 0 1px 0 #fff;
+      transform-origin: 50% 50%;
+      transform: rotateX(-11deg);
+      transition: transform .14s cubic-bezier(.3,1.6,.5,1), background .14s;
+    }
+    .moldura[aria-checked="true"] .tecla {
+      background: linear-gradient(0deg, #d4d2ca 0%, #f6f5f0 55%, #fdfcf9 100%);
+      transform: rotateX(11deg);
+    }
+    .moldura:active:not(:disabled) .tecla { transition-duration: .06s; }
+
+    /* ledzinho na tecla */
+    .tecla::after {
+      content: '';
+      position: absolute;
+      left: 50%; top: 14px;
+      width: 7px; height: 7px;
+      margin-left: -3.5px;
       border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #3a3a3a, #1a1a1a);
-      border: 3px solid #555;
-      box-shadow: 0 6px 0 #0d0d0d, 0 10px 14px rgba(0,0,0,0.6);
+      background: #b8b6ad;
+      box-shadow: inset 0 1px 1px rgba(0,0,0,.3);
+      transition: background .2s, box-shadow .2s;
+    }
+    .moldura[aria-checked="true"] .tecla::after {
+      top: auto; bottom: 14px;
+      background: var(--ambar);
+      box-shadow: 0 0 9px 2px rgba(255,180,31,.85);
+    }
+
+    /* ---------- botão do computador ---------- */
+    .divisor {
+      height: 2px;
+      margin: 30px 0 26px;
+      border-radius: 2px;
+      background: linear-gradient(#b4bbb7, #b4bbb7) top / 100% 1px no-repeat, linear-gradient(#f4f6f4, #f4f6f4) bottom / 100% 1px no-repeat;
+    }
+    .pc {
       display: flex;
       align-items: center;
-      justify-content: center;
-      transition: transform 0.08s, box-shadow 0.08s, border-color 0.2s;
+      gap: 22px;
+      padding: 0 6px;
     }
-    .btn-power svg {
-      width: 40px;
-      height: 40px;
-      fill: none;
-      stroke: #ddd;
-      stroke-width: 2.5;
-      stroke-linecap: round;
-      transition: stroke 0.2s;
+    .pc-texto { flex: 1; min-width: 0; }
+    .pc-texto .rotulo { text-align: left; font-size: 15px; }
+    .pc-sub {
+      display: flex; align-items: center; gap: 8px;
+      margin-top: 6px;
+      font-size: 13px;
+      color: var(--tinta-suave);
     }
-    .btn-power:active, .btn-power.pressionado {
+
+    .aro {
+      flex: none;
+      width: 108px; height: 108px;
+      border-radius: 50%;
+      padding: 9px;
+      background: linear-gradient(145deg, #aeb6b2, #e9ede9);
+      box-shadow: inset 0 2px 5px rgba(0,0,0,.35), 0 1px 0 #fff;
+      position: relative;
+    }
+    .aro::before { /* anel de luz */
+      content: '';
+      position: absolute; inset: 5px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .aro.ativo::before {
+      border-color: var(--azul);
+      box-shadow: 0 0 14px 1px rgba(56,196,255,.75), inset 0 0 8px rgba(56,196,255,.5);
+    }
+    .botao {
+      position: relative;
+      width: 100%; height: 100%;
+      border: 0;
+      border-radius: 50%;
+      cursor: pointer;
+      background:
+        conic-gradient(from 20deg, #8a929a, #d9dde1, #8a929a, #cfd4d8, #8a929a, #d9dde1, #8a929a);
+      box-shadow: 0 6px 0 #5e666d, 0 10px 12px rgba(0,0,0,.4), inset 0 1px 1px rgba(255,255,255,.7);
+      display: flex; align-items: center; justify-content: center;
+      transition: transform .08s, box-shadow .08s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .botao::before { /* miolo */
+      content: '';
+      position: absolute; inset: 9px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 28%, #f3f5f6, #c4cacf 75%);
+      box-shadow: inset 0 -2px 4px rgba(0,0,0,.18);
+    }
+    .botao svg {
+      position: relative;
+      width: 34px; height: 34px;
+      fill: none; stroke: #3a444c; stroke-width: 2.6; stroke-linecap: round;
+      transition: stroke .15s;
+    }
+    .botao:active:not(:disabled), .botao.apertado {
       transform: translateY(5px);
-      box-shadow: 0 1px 0 #0d0d0d, inset 0 3px 8px rgba(0,0,0,0.7);
+      box-shadow: 0 1px 0 #5e666d, 0 3px 5px rgba(0,0,0,.4), inset 0 1px 1px rgba(255,255,255,.5);
     }
-    .btn-power.pressionado { border-color: #4caf50; }
-    .btn-power.pressionado svg { stroke: #4caf50; }
+    .botao.apertado svg { stroke: #0a86bd; }
+    .botao:disabled { cursor: not-allowed; filter: grayscale(.4) brightness(.92); }
+    .botao:focus-visible { outline: 3px solid #1f6fb2; outline-offset: 4px; }
 
-    .cadeado { font-size: 13px; margin-left: 6px; opacity: 0.7; }
-
+    /* ---------- senha ---------- */
     .overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.7);
+      position: fixed; inset: 0;
+      background: rgba(20, 27, 32, .72);
       display: none;
-      justify-content: center;
-      align-items: center;
+      justify-content: center; align-items: center;
+      padding: 16px;
       z-index: 10;
     }
     .overlay.aberto { display: flex; }
     .modal {
-      background-color: #1e1e1e;
-      border-radius: 12px;
-      padding: 22px;
-      width: 280px;
-      text-align: center;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.8);
+      width: min(100%, 320px);
+      padding: 26px 22px 22px;
+      border-radius: 18px;
+      background: linear-gradient(165deg, #e6eae7, var(--placa));
+      border: 1px solid var(--placa-borda);
+      box-shadow: 0 1px 0 #fff inset, 0 24px 50px rgba(0,0,0,.6);
+      animation: entra .18s ease-out;
     }
-    .modal h3 { margin: 0 0 6px; font-size: 18px; }
-    .modal p { margin: 0 0 14px; font-size: 13px; color: #aaa; }
+    @keyframes entra { from { transform: translateY(10px) scale(.97); opacity: 0; } }
+    .modal h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+    .modal p { margin: 0 0 16px; font-size: 14px; color: var(--tinta-suave); }
     .modal input {
       width: 100%;
-      box-sizing: border-box;
-      padding: 12px;
-      font-size: 16px;
-      border-radius: 6px;
-      border: 1px solid #555;
-      background: #121212;
-      color: #fff;
+      padding: 13px 12px;
+      font: inherit; font-size: 17px;
+      letter-spacing: .12em;
       text-align: center;
-      margin-bottom: 8px;
+      color: var(--tinta);
+      background: #f5f6f4;
+      border: 0;
+      border-radius: 9px;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,.25), 0 1px 0 #fff;
     }
-    .modal .erro { min-height: 18px; font-size: 12px; color: #ff8a80; margin-bottom: 8px; }
+    .modal input:focus { outline: 2px solid #1f6fb2; }
+    .modal .erro { min-height: 20px; margin: 8px 0 6px; font-size: 13px; color: #b3382c; }
     .botoes-modal { display: flex; gap: 10px; }
-    .btn-cancelar { background-color: #444; color: white; }
-    .btn-confirmar { background-color: #1565c0; color: white; }
+    .botoes-modal button {
+      flex: 1;
+      padding: 12px;
+      font: inherit; font-weight: 600; font-size: 14px;
+      border: 0; border-radius: 9px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(0,0,0,.28);
+      transition: transform .06s, box-shadow .06s;
+    }
+    .botoes-modal button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.28); }
+    .btn-cancelar { background: #c8cec9; color: var(--tinta); }
+    .btn-confirmar { background: #2b3a45; color: #fff; }
+    .botoes-modal button:focus-visible { outline: 3px solid #1f6fb2; outline-offset: 2px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+    @media (max-width: 360px) {
+      .placa { padding-left: 18px; padding-right: 18px; }
+      .moldura { width: 60px; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h2>Minha Casa</h2>
-    <div id="statusConexao" class="status-broker offline">Conectando ao servidor...</div>
-    <div id="avisoEsp" class="aviso-esp">Aguardando status do ESP32...</div>
+  <main class="placa">
+    <span class="parafuso topo"></span>
+    <span class="parafuso base"></span>
 
-    <!-- Os cartões dos relés são criados pelo JavaScript a partir da lista RELES -->
-    <div id="lista-reles"></div>
-  </div>
+    <h1>Minha casa</h1>
+
+    <div class="estados">
+      <div class="estado"><span id="lampServidor" class="lampada err"></span><span id="txtServidor">Conectando...</span></div>
+      <div class="estado"><span id="lampEsp" class="lampada"></span><span id="txtEsp">ESP32</span></div>
+    </div>
+
+    <!-- Interruptores e botão são criados pelo JavaScript a partir da lista RELES -->
+    <div id="fileira" class="fileira"></div>
+
+    <div id="blocoPc" hidden>
+      <div class="divisor"></div>
+      <div id="listaPulso"></div>
+    </div>
+  </main>
 
   <div id="overlaySenha" class="overlay">
-    <div class="modal">
-      <h3>Senha necessária</h3>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloSenha">
+      <h2 id="tituloSenha">Digite a senha</h2>
       <p id="textoSenha"></p>
-      <input id="campoSenha" type="password" autocomplete="off" placeholder="Digite a senha">
+      <input id="campoSenha" type="password" autocomplete="off" placeholder="••••••••">
       <div id="erroSenha" class="erro"></div>
       <div class="botoes-modal">
-        <button id="btnCancelar" class="btn-cancelar">CANCELAR</button>
-        <button id="btnConfirmar" class="btn-confirmar">CONFIRMAR</button>
+        <button id="btnCancelar" class="btn-cancelar">Cancelar</button>
+        <button id="btnConfirmar" class="btn-confirmar">Confirmar</button>
       </div>
     </div>
   </div>
 
   <script>
     // ---------------------------------------------------------------
-    // CONFIGURAÇÃO (igual ao App.js e ao ESP32)
+    // CONFIGURAÇÃO (igual ao ESP32)
     // ---------------------------------------------------------------
     const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
     const BASE = 'casaEu/casa/rele';
     const TOPICO_DISPONIBILIDADE = BASE + '/disponibilidade';
+    const TOPICO_STATUS_PC = BASE + '/pc/status';
 
     // Hash SHA-256 da senha (a senha em si não fica escrita no código).
     // Senha atual: casa1234  -> TROQUE! Para gerar o hash de outra senha,
@@ -227,11 +378,11 @@
 
     // Para adicionar um relé novo, inclua uma linha aqui.
     // protegido: true = pede senha antes de acionar
-    // pulso: true      = botão power (aperta e solta sozinho)
+    // pulso: true     = botão power (aperta e solta sozinho)
     const RELES = [
-      { id: 'in1', nome: 'Refletor Externo' },
-      { id: 'in2', nome: 'Luz da Sala' },
-      { id: 'in3', nome: 'Lâmpada do Quarto' },
+      { id: 'in1', nome: 'Refletor externo' },
+      { id: 'in2', nome: 'Luz da sala' },
+      { id: 'in3', nome: 'Lâmpada do quarto' },
       { id: 'in4', nome: 'Computador', protegido: true, pulso: true },
     ].map((r) => ({
       ...r,
@@ -242,95 +393,108 @@
     // ---------------------------------------------------------------
     // INTERFACE
     // ---------------------------------------------------------------
-    const statusDiv = document.getElementById('statusConexao');
-    const avisoEsp = document.getElementById('avisoEsp');
-    const lista = document.getElementById('lista-reles');
+    const lampServidor = document.getElementById('lampServidor');
+    const txtServidor = document.getElementById('txtServidor');
+    const lampEsp = document.getElementById('lampEsp');
+    const txtEsp = document.getElementById('txtEsp');
+    const fileira = document.getElementById('fileira');
+    const blocoPc = document.getElementById('blocoPc');
+    const listaPulso = document.getElementById('listaPulso');
 
     const ICONE_POWER =
       '<svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>';
+    const ICONE_CADEADO =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+      '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+    function criarRotulo(r) {
+      const el = document.createElement('span');
+      el.className = 'rotulo';
+      el.textContent = r.nome;
+      if (r.protegido) {
+        el.insertAdjacentHTML('beforeend', ICONE_CADEADO);
+        el.querySelector('svg').setAttribute('aria-label', 'protegido por senha');
+      }
+      return el;
+    }
 
     RELES.forEach((r) => {
-      const card = document.createElement('div');
-      card.id = 'card-' + r.id;
-      card.className = 'card-rele';
-
       if (r.pulso) {
-        card.innerHTML =
-          '<div class="cabecalho-card">' +
-            '<h3></h3>' +
-            '<span id="badge-' + r.id + '" class="badge">PRONTO</span>' +
-          '</div>' +
-          '<div class="area-power">' +
-            '<button class="btn-power" id="power-' + r.id + '" aria-label="Botão power" disabled>' +
-              ICONE_POWER +
-            '</button>' +
-            '<small>Toque para apertar o botão power</small>' +
-          '</div>';
-      } else {
-        card.innerHTML =
-          '<div class="cabecalho-card">' +
-            '<h3></h3>' +
-            '<span id="badge-' + r.id + '" class="badge">AGUARDANDO</span>' +
-          '</div>' +
-          '<div class="botoes">' +
-            '<button class="btn-on" disabled>LIGAR</button>' +
-            '<button class="btn-off" disabled>DESLIGAR</button>' +
-          '</div>';
-      }
+        // Botão redondo (power)
+        blocoPc.hidden = false;
+        const linha = document.createElement('div');
+        linha.className = 'pc';
 
-      card.querySelector('h3').textContent = r.nome;
-      if (r.protegido) {
-        const cad = document.createElement('span');
-        cad.className = 'cadeado';
-        cad.textContent = '🔒';
-        card.querySelector('h3').appendChild(cad);
-      }
+        const aro = document.createElement('div');
+        aro.className = 'aro';
+        aro.id = 'aro-' + r.id;
+        aro.innerHTML = '<button class="botao" id="power-' + r.id + '" aria-label="Apertar o botão power" disabled>' + ICONE_POWER + '</button>';
 
-      if (r.pulso) {
-        card.querySelector('.btn-power').addEventListener('click', () => pedirAcao(r, '1'));
+        const texto = document.createElement('div');
+        texto.className = 'pc-texto';
+        texto.appendChild(criarRotulo(r));
+        const sub = document.createElement('div');
+        sub.className = 'pc-sub';
+        sub.innerHTML = '<span class="lampada" id="lampPc"></span><span id="txtPc">Estado desconhecido</span>';
+        texto.appendChild(sub);
+
+        linha.appendChild(aro);
+        linha.appendChild(texto);
+        listaPulso.appendChild(linha);
+
+        aro.querySelector('.botao').addEventListener('click', () => pedirAcao(r, '1'));
       } else {
-        card.querySelector('.btn-on').addEventListener('click', () => pedirAcao(r, '1'));
-        card.querySelector('.btn-off').addEventListener('click', () => pedirAcao(r, '0'));
+        // Interruptor de tecla
+        const mod = document.createElement('div');
+        mod.className = 'modulo';
+
+        const sw = document.createElement('button');
+        sw.className = 'moldura';
+        sw.id = 'sw-' + r.id;
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', 'false');
+        sw.setAttribute('aria-label', r.nome);
+        sw.disabled = true;
+        sw.innerHTML = '<span class="tecla"></span>';
+        sw.addEventListener('click', () => {
+          const ligado = sw.getAttribute('aria-checked') === 'true';
+          pedirAcao(r, ligado ? '0' : '1');
+        });
+
+        mod.appendChild(sw);
+        mod.appendChild(criarRotulo(r));
+        fileira.appendChild(mod);
       }
-      lista.appendChild(card);
     });
 
     function habilitarBotoes(habilitar) {
-      document.querySelectorAll('.botoes button, .btn-power').forEach((b) => {
+      document.querySelectorAll('.moldura, .botao').forEach((b) => {
         b.disabled = !habilitar;
       });
     }
 
     function atualizarDisponibilidadeEsp(estado) {
       if (estado === 'online') {
-        avisoEsp.textContent = 'ESP32 online e pronto';
-        avisoEsp.className = 'aviso-esp aviso-esp-online';
+        lampEsp.className = 'lampada ok';
+        txtEsp.textContent = 'ESP32 online';
       } else {
-        avisoEsp.textContent = 'Aviso: ESP32 offline';
-        avisoEsp.className = 'aviso-esp aviso-esp-offline';
+        lampEsp.className = 'lampada err';
+        txtEsp.textContent = 'ESP32 offline';
       }
     }
 
     function atualizarPulso(r, apertado) {
-      const btn = document.getElementById('power-' + r.id);
-      const badge = document.getElementById('badge-' + r.id);
-      btn.classList.toggle('pressionado', apertado);
-      badge.textContent = apertado ? 'ACIONANDO' : 'PRONTO';
-      badge.className = apertado ? 'badge badge-on' : 'badge';
+      document.getElementById('power-' + r.id).classList.toggle('apertado', apertado);
+      document.getElementById('aro-' + r.id).classList.toggle('ativo', apertado);
     }
 
-    function atualizarVisual(cardId, badgeId, isLigado) {
-      const card = document.getElementById(cardId);
-      const badge = document.getElementById(badgeId);
-      if (isLigado) {
-        card.className = 'card-rele card-ligado';
-        badge.textContent = 'LIGADO';
-        badge.className = 'badge badge-on';
-      } else {
-        card.className = 'card-rele card-desligado';
-        badge.textContent = 'DESLIGADO';
-        badge.className = 'badge badge-off';
-      }
+    function atualizarInterruptor(r, ligado) {
+      document.getElementById('sw-' + r.id).setAttribute('aria-checked', ligado ? 'true' : 'false');
+    }
+
+    function atualizarEstadoPc(ligado) {
+      document.getElementById('lampPc').className = 'lampada ' + (ligado ? 'ok' : '');
+      document.getElementById('txtPc').textContent = ligado ? 'Ligado' : 'Desligado';
     }
 
     // ---------------------------------------------------------------
@@ -344,11 +508,12 @@
     });
 
     client.on('connect', () => {
-      statusDiv.textContent = 'Conectado ao broker';
-      statusDiv.className = 'status-broker online';
+      lampServidor.className = 'lampada ok';
+      txtServidor.textContent = 'Conectado';
       habilitarBotoes(true);
 
       client.subscribe(TOPICO_DISPONIBILIDADE);
+      client.subscribe(TOPICO_STATUS_PC);
       RELES.forEach((r) => client.subscribe(r.statusTopic));
     });
 
@@ -359,26 +524,27 @@
         atualizarDisponibilidadeEsp(valor);
         return;
       }
+      if (topic === TOPICO_STATUS_PC) {
+        atualizarEstadoPc(valor === '1');
+        return;
+      }
 
       const rele = RELES.find((r) => r.statusTopic === topic);
       if (rele) {
-        if (rele.pulso) {
-          atualizarPulso(rele, valor === '1');
-        } else {
-          atualizarVisual('card-' + rele.id, 'badge-' + rele.id, valor === '1');
-        }
+        if (rele.pulso) atualizarPulso(rele, valor === '1');
+        else atualizarInterruptor(rele, valor === '1');
       }
     });
 
     client.on('error', (err) => {
-      statusDiv.textContent = 'Erro MQTT: ' + err.message;
-      statusDiv.className = 'status-broker offline';
+      lampServidor.className = 'lampada err';
+      txtServidor.textContent = 'Erro de conexão';
       habilitarBotoes(false);
     });
 
     client.on('close', () => {
-      statusDiv.textContent = 'Desconectado, reconectando...';
-      statusDiv.className = 'status-broker offline';
+      lampServidor.className = 'lampada err';
+      txtServidor.textContent = 'Reconectando...';
       habilitarBotoes(false);
     });
 
@@ -478,6 +644,7 @@
 
     document.getElementById('btnConfirmar').addEventListener('click', confirmarSenha);
     document.getElementById('btnCancelar').addEventListener('click', fecharModal);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) fecharModal(); });
     campoSenha.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') confirmarSenha();
       if (e.key === 'Escape') fecharModal();
