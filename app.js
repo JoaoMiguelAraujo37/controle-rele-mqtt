@@ -1,26 +1,17 @@
 // ---------------------------------------------------------------
-// AUTO-ATUALIZAÇÃO DE VERSÃO
-// Mude este valor (ex: '1.0.2', '1.0.3') a cada deploy no GitHub
-// e mantenha o mesmo valor no arquivo version.json na raiz.
+// AUTO-ATUALIZAÇÃO DE VERSÃO (SEM LOOP)
+// Mude este valor e o mesmo valor em version.json a cada deploy.
 // ---------------------------------------------------------------
 const APP_VERSION = '1.0.2';
 
-(function verificarAtualizacao() {
-  const chave = 'casa_barbie_app_version';
+(function limparParametroV() {
   try {
-    const versaoSalva = localStorage.getItem(chave);
-    if (versaoSalva && versaoSalva !== APP_VERSION) {
-      localStorage.setItem(chave, APP_VERSION);
-      // Usa parâmetro na URL para forçar o navegador a buscar arquivos frescos
-      const url = new URL(window.location.href);
-      url.searchParams.set('v', APP_VERSION);
-      window.location.replace(url.toString());
-      return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('v')) {
+      url.searchParams.delete('v');
+      window.history.replaceState({}, '', url.toString());
     }
-    localStorage.setItem(chave, APP_VERSION);
-  } catch (e) {
-    // Se localStorage estiver bloqueado, segue normalmente sem travar o app
-  }
+  } catch (e) {}
 })();
 
 let atualizandoPagina = false;
@@ -33,19 +24,14 @@ async function checarDeployNovo() {
     const dados = await resp.json();
     if (dados.version && String(dados.version) !== String(APP_VERSION)) {
       atualizandoPagina = true;
-      try {
-        localStorage.setItem('casa_barbie_app_version', String(dados.version));
-      } catch (e) {}
-      const url = new URL(window.location.href);
-      url.searchParams.set('v', String(dados.version));
-      window.location.replace(url.toString());
+      window.location.reload();
     }
   } catch (e) {
     // Ignora falhas temporárias de rede
   }
 }
 
-checarDeployNovo();
+setTimeout(checarDeployNovo, 3000);
 setInterval(checarDeployNovo, 60000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
