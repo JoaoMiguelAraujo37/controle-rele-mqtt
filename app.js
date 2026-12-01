@@ -1,38 +1,62 @@
 // ---------------------------------------------------------------
-// AUTO-ATUALIZAÇÃO DE VERSÃO (SEM LOOP)
-// Mude este valor e o mesmo valor em version.json a cada deploy.
+// CONTROLE DE VERSÃO E DISPONIBILIDADE DO SITE
+// Mantido pelo workflow .github/workflows/auto-version.yml
 // ---------------------------------------------------------------
 const APP_VERSION = '1.0.5';
 
-(function limparParametroV() {
+(function blindagemContraLoop() {
   try {
     const url = new URL(window.location.href);
     if (url.searchParams.has('v')) {
       url.searchParams.delete('v');
       window.history.replaceState({}, '', url.toString());
     }
+    const ultimoReload = Number(sessionStorage.getItem('casa_barbie_reload_ts') || '0');
+    if (ultimoReload && Date.now() - ultimoReload < 10000) {
+      window.__BLOQUEAR_RELOAD__ = true;
+    }
   } catch (e) {}
 })();
 
 let atualizandoPagina = false;
 
+function bloquearSistema(mensagem) {
+  try {
+    if (typeof client !== 'undefined' && client && client.connected) {
+      client.end(true);
+    }
+  } catch (e) {}
+  document.body.innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;text-align:center;padding:20px;">' +
+    '<h2>' + mensagem + '</h2></div>';
+}
+
 async function checarDeployNovo() {
-  if (atualizandoPagina) return;
   try {
     const resp = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!resp.ok) return;
+    if (!resp.ok) {
+      bloquearSistema('Sistema indisponível no momento.');
+      return;
+    }
     const dados = await resp.json();
-    if (dados.version && String(dados.version) !== String(APP_VERSION)) {
+    const novaVersao = dados.version ? String(dados.version).trim() : '';
+
+    if (novaVersao && novaVersao !== String(APP_VERSION).trim()) {
+      if (window.__BLOQUEAR_RELOAD__ || atualizandoPagina) return;
+      if (sessionStorage.getItem('versao_recarregada') === novaVersao) return;
+
       atualizandoPagina = true;
+      sessionStorage.setItem('versao_recarregada', novaVersao);
+      sessionStorage.setItem('casa_barbie_reload_ts', String(Date.now()));
       window.location.reload();
     }
   } catch (e) {
-    // Ignora falhas temporárias de rede
+    bloquearSistema('Sem conexão com o sistema.');
   }
 }
 
-setTimeout(checarDeployNovo, 3000);
-setInterval(checarDeployNovo, 60000);
+checarDeployNovo();
+setInterval(checarDeployNovo, 30000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     checarDeployNovo();
