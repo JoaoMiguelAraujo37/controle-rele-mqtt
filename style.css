@@ -95,7 +95,7 @@ body {
 h1 {
   margin: 2px 0 0;
   font-family: 'BeautifulBarbies', cursive;
-  font-size: clamp(2.6rem, 13vw, 4.2rem);
+  font-size: clamp(2.0rem, 11vw, 3rem);
   line-height: 1.2;
   max-width: 100%;
   overflow-wrap: break-word;
