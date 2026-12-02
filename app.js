@@ -4,6 +4,9 @@
 // ---------------------------------------------------------------
 const APP_VERSION = '1.0.13';
 
+// Cliente MQTT (criado só depois do login)
+let client = null;
+
 (function blindagemContraLoop() {
   try {
     const url = new URL(window.location.href);
@@ -22,7 +25,7 @@ let atualizandoPagina = false;
 
 function bloquearSistema(mensagem) {
   try {
-    if (typeof client !== 'undefined' && client && client.connected) {
+    if (client && client.connected) {
       client.end(true);
     }
   } catch (e) {}
@@ -66,17 +69,13 @@ document.addEventListener('visibilitychange', () => {
 // ---------------------------------------------------------------
 // CONFIGURAÇÃO (igual ao ESP32)
 // ---------------------------------------------------------------
-const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+// TROQUE pelo endereço do seu cluster HiveMQ (porta 8884 = WebSocket com TLS)
+const BROKER_URL = 'wss://SEU-CLUSTER.s1.eu.hivemq.cloud:8884/mqtt';
 const BASE = 'casaEu/casa/rele';
 const TOPICO_DISPONIBILIDADE = BASE + '/disponibilidade';
 const TOPICO_STATUS_PC = BASE + '/pc/status';
 
-// Login da tela do site/app
-const USUARIO_LOGIN = 'Aluno'; // troque pelo usuário desejado
-// Gere o hash no Console (F12) com: gerarHash('suaSenhaDeLogin')
-const SENHA_LOGIN_HASH = 'c5e7f5250df1bd70fff81d0b674b1dd02629391ab389b130c726eb4dc4383dc1';
-
-// Hash SHA-256 da senha (a senha em si não fica escrita no código).
+// Hash SHA-256 da senha do botão do computador (a senha em si não fica no código).
 // Senha atual: casa1234  -> TROQUE! Para gerar o hash de outra senha,
 // abra esta página, aperte F12, vá em "Console" e digite:
 //   gerarHash('suaNovaSenha')
@@ -227,58 +226,91 @@ function atualizarEstadoPc(ligado) {
 }
 
 // ---------------------------------------------------------------
-// MQTT
+// MQTT (só conecta depois do login, com usuário e senha digitados)
 // ---------------------------------------------------------------
-const client = mqtt.connect(BROKER_URL, {
-  clientId: 'web-' + Math.random().toString(16).slice(2, 10),
-  clean: true,
-  connectTimeout: 5000,
-  reconnectPeriod: 3000
-});
+function conectarMqtt(usuario, senha) {
+  return new Promise((resolve, reject) => {
+    let primeira = true;
+    let limite = null;
 
-client.on('connect', () => {
-  lampServidor.className = 'lampada ok';
-  txtServidor.textContent = 'Conectado';
-  habilitarBotoes(true);
+    const c = mqtt.connect(BROKER_URL, {
+      clientId: 'web-' + Math.random().toString(16).slice(2, 10),
+      username: usuario,
+      password: senha,
+      clean: true,
+      connectTimeout: 5000,
+      reconnectPeriod: 3000
+    });
+    client = c;
 
-  client.subscribe(TOPICO_DISPONIBILIDADE);
-  client.subscribe(TOPICO_STATUS_PC);
-  RELES.forEach((r) => client.subscribe(r.statusTopic));
-});
+    const falhar = (err) => {
+      if (!primeira) return;
+      primeira = false;
+      clearTimeout(limite);
+      c.end(true);
+      if (client === c) client = null;
+      reject(err);
+    };
+    limite = setTimeout(() => falhar(new Error('timeout')), 10000);
 
-client.on('message', (topic, message) => {
-  const valor = message.toString().trim();
+    c.on('connect', () => {
+      lampServidor.className = 'lampada ok';
+      txtServidor.textContent = 'Conectado';
+      habilitarBotoes(true);
 
-  if (topic === TOPICO_DISPONIBILIDADE) {
-    atualizarDisponibilidadeEsp(valor);
-    return;
-  }
-  if (topic === TOPICO_STATUS_PC) {
-    atualizarEstadoPc(valor === '1');
-    return;
-  }
+      c.subscribe(TOPICO_DISPONIBILIDADE);
+      c.subscribe(TOPICO_STATUS_PC);
+      RELES.forEach((r) => c.subscribe(r.statusTopic));
 
-  const rele = RELES.find((r) => r.statusTopic === topic);
-  if (rele) {
-    if (rele.pulso) atualizarPulso(rele, valor === '1');
-    else atualizarInterruptor(rele, valor === '1');
-  }
-});
+      if (primeira) {
+        primeira = false;
+        clearTimeout(limite);
+        resolve();
+      }
+    });
 
-client.on('error', () => {
-  lampServidor.className = 'lampada err';
-  txtServidor.textContent = 'Erro de conexão';
-  habilitarBotoes(false);
-});
+    c.on('message', (topic, message) => {
+      const valor = message.toString().trim();
 
-client.on('close', () => {
-  lampServidor.className = 'lampada err';
-  txtServidor.textContent = 'Reconectando...';
-  habilitarBotoes(false);
-});
+      if (topic === TOPICO_DISPONIBILIDADE) {
+        atualizarDisponibilidadeEsp(valor);
+        return;
+      }
+      if (topic === TOPICO_STATUS_PC) {
+        atualizarEstadoPc(valor === '1');
+        return;
+      }
+
+      const rele = RELES.find((r) => r.statusTopic === topic);
+      if (rele) {
+        if (rele.pulso) atualizarPulso(rele, valor === '1');
+        else atualizarInterruptor(rele, valor === '1');
+      }
+    });
+
+    c.on('error', (err) => {
+      // códigos 4 e 5 = usuário/senha recusados pelo broker
+      if (primeira && err && (err.code === 4 || err.code === 5)) {
+        falhar(err);
+        return;
+      }
+      lampServidor.className = 'lampada err';
+      txtServidor.textContent = 'Erro de conexão';
+      habilitarBotoes(false);
+    });
+
+    c.on('close', () => {
+      if (!primeira || client === c) {
+        lampServidor.className = 'lampada err';
+        txtServidor.textContent = 'Reconectando...';
+        habilitarBotoes(false);
+      }
+    });
+  });
+}
 
 function acionarRele(topico, comando) {
-  if (client.connected) {
+  if (client && client.connected) {
     client.publish(topico, comando);
   }
 }
@@ -380,7 +412,7 @@ campoSenha.addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------
-// LOGIN DA TELA DO SITE / APP
+// LOGIN DA TELA DO SITE / APP (usuário e senha do HiveMQ)
 // ---------------------------------------------------------------
 (function iniciarTelaLogin() {
   const telaLogin = document.getElementById('telaLogin');
@@ -391,13 +423,11 @@ campoSenha.addEventListener('keydown', (e) => {
 
   if (!telaLogin || !inputUser || !inputPass || !btnEntrar) return;
 
-  if (sessionStorage.getItem('login_ok') === '1') {
-    telaLogin.style.display = 'none';
-    return;
-  }
+  let entrando = false;
 
-  async function validarLogin() {
-    const user = inputUser.value.trim().toLowerCase();
+  async function entrar() {
+    if (entrando) return;
+    const user = inputUser.value.trim();
     const pass = inputPass.value;
 
     if (!user || !pass) {
@@ -405,31 +435,35 @@ campoSenha.addEventListener('keydown', (e) => {
       return;
     }
 
+    entrando = true;
+    btnEntrar.disabled = true;
+    erroLogin.textContent = 'Entrando...';
+
     try {
-      const hash = await sha256(pass);
-      if (user === USUARIO_LOGIN.toLowerCase() && hash === SENHA_LOGIN_HASH) {
-        sessionStorage.setItem('login_ok', '1');
-        telaLogin.style.display = 'none';
-        erroLogin.textContent = '';
-      } else {
-        inputPass.value = '';
-        erroLogin.textContent = 'Usuário ou senha inválidos.';
-      }
+      await conectarMqtt(user, pass);
+      telaLogin.classList.remove('aberto');
+      telaLogin.style.display = 'none';
+      erroLogin.textContent = '';
+      inputPass.value = '';
     } catch (e) {
-      erroLogin.textContent = e.message;
+      inputPass.value = '';
+      erroLogin.textContent = (e && (e.code === 4 || e.code === 5))
+        ? 'Usuário ou senha inválidos.'
+        : 'Não foi possível conectar. Tente de novo.';
+    } finally {
+      entrando = false;
+      btnEntrar.disabled = false;
     }
   }
 
-  btnEntrar.addEventListener('click', validarLogin);
-  inputPass.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') validarLogin();
-  });
-  inputUser.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') inputPass.focus();
-  });
+  btnEntrar.addEventListener('click', entrar);
+  inputPass.addEventListener('keydown', (e) => { if (e.key === 'Enter') entrar(); });
+  inputUser.addEventListener('keydown', (e) => { if (e.key === 'Enter') inputPass.focus(); });
 })();
 
+// ---------------------------------------------------------------
 // Trava zoom por gesto e menu de contexto (comportamento de app)
+// ---------------------------------------------------------------
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
   document.addEventListener(ev, (e) => e.preventDefault())
 );
