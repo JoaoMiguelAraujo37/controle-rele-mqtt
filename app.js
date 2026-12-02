@@ -2,10 +2,7 @@
 // CONTROLE DE VERSÃO E DISPONIBILIDADE DO SITE
 // Mantido pelo workflow .github/workflows/auto-version.yml
 // ---------------------------------------------------------------
-const APP_VERSION = '1.0.13';
-
-// Cliente MQTT (criado só depois do login)
-let client = null;
+const APP_VERSION = '1.0.14';
 
 (function blindagemContraLoop() {
   try {
@@ -25,7 +22,7 @@ let atualizandoPagina = false;
 
 function bloquearSistema(mensagem) {
   try {
-    if (client && client.connected) {
+    if (typeof client !== 'undefined' && client && client.connected) {
       client.end(true);
     }
   } catch (e) {}
@@ -69,13 +66,17 @@ document.addEventListener('visibilitychange', () => {
 // ---------------------------------------------------------------
 // CONFIGURAÇÃO (igual ao ESP32)
 // ---------------------------------------------------------------
-// TROQUE pelo endereço do seu cluster HiveMQ (porta 8884 = WebSocket com TLS)
-const BROKER_URL = 'wss://SEU-CLUSTER.s1.eu.hivemq.cloud:8884/mqtt';
+const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 const BASE = 'casaEu/casa/rele';
 const TOPICO_DISPONIBILIDADE = BASE + '/disponibilidade';
 const TOPICO_STATUS_PC = BASE + '/pc/status';
 
-// Hash SHA-256 da senha do botão do computador (a senha em si não fica no código).
+// Login da tela do site/app
+const USUARIO_LOGIN = 'Aluno'; // troque pelo usuário desejado
+// Gere o hash no Console (F12) com: gerarHash('suaSenhaDeLogin')
+const SENHA_LOGIN_HASH = 'c5e7f5250df1bd70fff81d0b674b1dd02629391ab389b130c726eb4dc4383dc1';
+
+// Hash SHA-256 da senha (a senha em si não fica escrita no código).
 // Senha atual: casa1234  -> TROQUE! Para gerar o hash de outra senha,
 // abra esta página, aperte F12, vá em "Console" e digite:
 //   gerarHash('suaNovaSenha')
@@ -226,91 +227,58 @@ function atualizarEstadoPc(ligado) {
 }
 
 // ---------------------------------------------------------------
-// MQTT (só conecta depois do login, com usuário e senha digitados)
+// MQTT (conecta direto ao broker público, sem usuário/senha)
 // ---------------------------------------------------------------
-function conectarMqtt(usuario, senha) {
-  return new Promise((resolve, reject) => {
-    let primeira = true;
-    let limite = null;
+const client = mqtt.connect(BROKER_URL, {
+  clientId: 'web-' + Math.random().toString(16).slice(2, 10),
+  clean: true,
+  connectTimeout: 5000,
+  reconnectPeriod: 3000
+});
 
-    const c = mqtt.connect(BROKER_URL, {
-      clientId: 'web-' + Math.random().toString(16).slice(2, 10),
-      username: usuario,
-      password: senha,
-      clean: true,
-      connectTimeout: 5000,
-      reconnectPeriod: 3000
-    });
-    client = c;
+client.on('connect', () => {
+  lampServidor.className = 'lampada ok';
+  txtServidor.textContent = 'Conectado';
+  habilitarBotoes(true);
 
-    const falhar = (err) => {
-      if (!primeira) return;
-      primeira = false;
-      clearTimeout(limite);
-      c.end(true);
-      if (client === c) client = null;
-      reject(err);
-    };
-    limite = setTimeout(() => falhar(new Error('timeout')), 10000);
+  client.subscribe(TOPICO_DISPONIBILIDADE);
+  client.subscribe(TOPICO_STATUS_PC);
+  RELES.forEach((r) => client.subscribe(r.statusTopic));
+});
 
-    c.on('connect', () => {
-      lampServidor.className = 'lampada ok';
-      txtServidor.textContent = 'Conectado';
-      habilitarBotoes(true);
+client.on('message', (topic, message) => {
+  const valor = message.toString().trim();
 
-      c.subscribe(TOPICO_DISPONIBILIDADE);
-      c.subscribe(TOPICO_STATUS_PC);
-      RELES.forEach((r) => c.subscribe(r.statusTopic));
+  if (topic === TOPICO_DISPONIBILIDADE) {
+    atualizarDisponibilidadeEsp(valor);
+    return;
+  }
+  if (topic === TOPICO_STATUS_PC) {
+    atualizarEstadoPc(valor === '1');
+    return;
+  }
 
-      if (primeira) {
-        primeira = false;
-        clearTimeout(limite);
-        resolve();
-      }
-    });
+  const rele = RELES.find((r) => r.statusTopic === topic);
+  if (rele) {
+    if (rele.pulso) atualizarPulso(rele, valor === '1');
+    else atualizarInterruptor(rele, valor === '1');
+  }
+});
 
-    c.on('message', (topic, message) => {
-      const valor = message.toString().trim();
+client.on('error', () => {
+  lampServidor.className = 'lampada err';
+  txtServidor.textContent = 'Erro de conexão';
+  habilitarBotoes(false);
+});
 
-      if (topic === TOPICO_DISPONIBILIDADE) {
-        atualizarDisponibilidadeEsp(valor);
-        return;
-      }
-      if (topic === TOPICO_STATUS_PC) {
-        atualizarEstadoPc(valor === '1');
-        return;
-      }
-
-      const rele = RELES.find((r) => r.statusTopic === topic);
-      if (rele) {
-        if (rele.pulso) atualizarPulso(rele, valor === '1');
-        else atualizarInterruptor(rele, valor === '1');
-      }
-    });
-
-    c.on('error', (err) => {
-      // códigos 4 e 5 = usuário/senha recusados pelo broker
-      if (primeira && err && (err.code === 4 || err.code === 5)) {
-        falhar(err);
-        return;
-      }
-      lampServidor.className = 'lampada err';
-      txtServidor.textContent = 'Erro de conexão';
-      habilitarBotoes(false);
-    });
-
-    c.on('close', () => {
-      if (!primeira || client === c) {
-        lampServidor.className = 'lampada err';
-        txtServidor.textContent = 'Reconectando...';
-        habilitarBotoes(false);
-      }
-    });
-  });
-}
+client.on('close', () => {
+  lampServidor.className = 'lampada err';
+  txtServidor.textContent = 'Reconectando...';
+  habilitarBotoes(false);
+});
 
 function acionarRele(topico, comando) {
-  if (client && client.connected) {
+  if (client.connected) {
     client.publish(topico, comando);
   }
 }
@@ -412,7 +380,7 @@ campoSenha.addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------
-// LOGIN DA TELA DO SITE / APP (usuário e senha do HiveMQ)
+// LOGIN DA TELA DO SITE / APP (verificação local por hash)
 // ---------------------------------------------------------------
 (function iniciarTelaLogin() {
   const telaLogin = document.getElementById('telaLogin');
@@ -423,11 +391,18 @@ campoSenha.addEventListener('keydown', (e) => {
 
   if (!telaLogin || !inputUser || !inputPass || !btnEntrar) return;
 
-  let entrando = false;
+  function fecharLogin() {
+    telaLogin.classList.remove('aberto');
+    telaLogin.style.display = 'none';
+  }
 
-  async function entrar() {
-    if (entrando) return;
-    const user = inputUser.value.trim();
+  if (sessionStorage.getItem('login_ok') === '1') {
+    fecharLogin();
+    return;
+  }
+
+  async function validarLogin() {
+    const user = inputUser.value.trim().toLowerCase();
     const pass = inputPass.value;
 
     if (!user || !pass) {
@@ -435,30 +410,29 @@ campoSenha.addEventListener('keydown', (e) => {
       return;
     }
 
-    entrando = true;
-    btnEntrar.disabled = true;
-    erroLogin.textContent = 'Entrando...';
-
     try {
-      await conectarMqtt(user, pass);
-      telaLogin.classList.remove('aberto');
-      telaLogin.style.display = 'none';
-      erroLogin.textContent = '';
-      inputPass.value = '';
+      const hash = await sha256(pass);
+      if (user === USUARIO_LOGIN.toLowerCase() && hash === SENHA_LOGIN_HASH) {
+        sessionStorage.setItem('login_ok', '1');
+        fecharLogin();
+        erroLogin.textContent = '';
+        inputPass.value = '';
+      } else {
+        inputPass.value = '';
+        erroLogin.textContent = 'Usuário ou senha inválidos.';
+      }
     } catch (e) {
-      inputPass.value = '';
-      erroLogin.textContent = (e && (e.code === 4 || e.code === 5))
-        ? 'Usuário ou senha inválidos.'
-        : 'Não foi possível conectar. Tente de novo.';
-    } finally {
-      entrando = false;
-      btnEntrar.disabled = false;
+      erroLogin.textContent = e.message;
     }
   }
 
-  btnEntrar.addEventListener('click', entrar);
-  inputPass.addEventListener('keydown', (e) => { if (e.key === 'Enter') entrar(); });
-  inputUser.addEventListener('keydown', (e) => { if (e.key === 'Enter') inputPass.focus(); });
+  btnEntrar.addEventListener('click', validarLogin);
+  inputPass.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') validarLogin();
+  });
+  inputUser.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') inputPass.focus();
+  });
 })();
 
 // ---------------------------------------------------------------
