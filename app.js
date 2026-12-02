@@ -4,13 +4,12 @@
 // ---------------------------------------------------------------
 const APP_VERSION = '1.0.16';
 
-
-
 (function blindagemContraLoop() {
   try {
     const url = new URL(window.location.href);
-    if (url.searchParams.has('v')) {
+    if (url.searchParams.has('v') || url.searchParams.has('_r')) {
       url.searchParams.delete('v');
+      url.searchParams.delete('_r');
       window.history.replaceState({}, '', url.toString());
     }
     const ultimoReload = Number(sessionStorage.getItem('casa_barbie_reload_ts') || '0');
@@ -50,7 +49,11 @@ async function checarDeployNovo() {
       atualizandoPagina = true;
       sessionStorage.setItem('versao_recarregada', novaVersao);
       sessionStorage.setItem('casa_barbie_reload_ts', String(Date.now()));
-      window.location.reload();
+
+      const proxUrl = new URL(window.location.href);
+      proxUrl.searchParams.set('v', novaVersao);
+      proxUrl.searchParams.set('_r', String(Date.now()));
+      window.location.replace(proxUrl.toString());
     }
   } catch (e) {
     bloquearSistema('Sem conexão com o sistema.');
@@ -438,12 +441,36 @@ campoSenha.addEventListener('keydown', (e) => {
 })();
 
 // ---------------------------------------------------------------
-// Trava zoom por gesto e menu de contexto (comportamento de app)
+// Trava zoom e arrasto APENAS quando aberto como aplicativo
 // ---------------------------------------------------------------
-['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
-  document.addEventListener(ev, (e) => e.preventDefault())
-);
-document.addEventListener('touchmove', (e) => {
-  if (e.touches.length > 1) e.preventDefault();
-}, { passive: false });
-document.addEventListener('contextmenu', (e) => e.preventDefault());
+(function travarTelaApenasNoApp() {
+  const ehAppInstalado =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  if (!ehAppInstalado) return;
+
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
+    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false })
+  );
+
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches && e.touches.length > 1) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+})();

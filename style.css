@@ -17,19 +17,12 @@
   --ok: #5fd07a;
   --erro: #ef5b4c;
 }
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; }
 html, body {
-  height: 100%;
-  overflow: hidden;              /* sem rolagem */
-  overscroll-behavior: none;     /* sem "puxar" a tela */
-  touch-action: manipulation;    /* sem zoom por toque duplo/pinça */
-  -webkit-user-select: none;
-  user-select: none;             /* sem selecionar texto */
-  -webkit-touch-callout: none;
+  min-height: 100%;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
-input { -webkit-user-select: text; user-select: text; }  /* senha continua digitável */
 body {
   margin: 0;
   font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -42,7 +35,24 @@ body {
   padding: 24px 16px;
   padding-top: calc(24px + env(safe-area-inset-top, 0px));
   padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  height: 100dvh;
+  min-height: 100dvh;
+}
+@media (display-mode: standalone) {
+  html, body {
+    height: 100%;
+    min-height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  input, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
 }
 
 /* ---------- placa ---------- */
@@ -96,15 +106,13 @@ h1 {
   margin: 10px 0 0;
   font-family: 'BeautifulBarbies', cursive;
   font-size: clamp(2.0rem, 11vw, 3rem);
-  line-height: 1.2;
   max-width: 100%;
   overflow-wrap: break-word;
-  line-height: 1.05;
+  line-height: 1.08;
   color: #ff3d96;
   text-align: center;
   transform: rotate(-4deg);
 
-  
   /* engrossa a letra rosa */
   -webkit-text-stroke: 0.2px #ff3d96;
 
@@ -382,7 +390,7 @@ h1 {
 .login-modal .erro { margin: 10px 0 8px; }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 @media (max-width: 360px) {
   .placa { padding-left: 18px; padding-right: 18px; }
