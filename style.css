@@ -93,7 +93,7 @@ body {
   filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 3px 3px rgba(150,30,90,.35));
 }
 h1 {
-  margin: 2px 0 0;
+  margin: 10px 0 0;
   font-family: 'BeautifulBarbies', cursive;
   font-size: clamp(2.0rem, 11vw, 3rem);
   line-height: 1.2;
@@ -106,7 +106,7 @@ h1 {
 
   
   /* engrossa a letra rosa */
-  -webkit-text-stroke: 0.7px #ff3d96;
+  -webkit-text-stroke: 0.2px #ff3d96;
 
   /* contorno branco mais grosso (3px) + sombra rosa embaixo */
   text-shadow:
