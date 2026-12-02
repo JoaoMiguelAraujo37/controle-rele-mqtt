@@ -95,16 +95,18 @@ body {
 h1 {
   margin: 2px 0 0;
   font-family: 'BeautifulBarbies', cursive;
-  font-size: clamp(2rem, 11vw, 3rem);
+  font-size: clamp(2.6rem, 13vw, 4.2rem);
+  line-height: 1.2;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   line-height: 1.05;
   color: #ff3d96;
   text-align: center;
   transform: rotate(-4deg);
 
+  
   /* engrossa a letra rosa */
-  -webkit-text-stroke: 1px #ff3d96;
+  -webkit-text-stroke: 0.7px #ff3d96;
 
   /* contorno branco mais grosso (3px) + sombra rosa embaixo */
   text-shadow:
