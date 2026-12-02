@@ -63,9 +63,6 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-
-
-
 // ---------------------------------------------------------------
 // CONFIGURAÇÃO (igual ao ESP32)
 // ---------------------------------------------------------------
@@ -73,6 +70,11 @@ const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 const BASE = 'casaEu/casa/rele';
 const TOPICO_DISPONIBILIDADE = BASE + '/disponibilidade';
 const TOPICO_STATUS_PC = BASE + '/pc/status';
+
+// Login da tela do site/app
+const USUARIO_LOGIN = 'Aluno'; // troque pelo usuário desejado
+// Gere o hash no Console (F12) com: gerarHash('suaSenhaDeLogin')
+const SENHA_LOGIN_HASH = 'c5e7f5250df1bd70fff81d0b674b1dd02629391ab389b130c726eb4dc4383dc1';
 
 // Hash SHA-256 da senha (a senha em si não fica escrita no código).
 // Senha atual: casa1234  -> TROQUE! Para gerar o hash de outra senha,
@@ -111,6 +113,7 @@ function simboloPadrao() {
 
 (function () {
   const logo = document.getElementById('logo');
+  if (!logo) return;
   const trocar = () => logo.replaceWith(simboloPadrao());
   if (logo.complete && logo.naturalWidth === 0) trocar();
   else logo.addEventListener('error', trocar);
@@ -262,7 +265,7 @@ client.on('message', (topic, message) => {
   }
 });
 
-client.on('error', (err) => {
+client.on('error', () => {
   lampServidor.className = 'lampada err';
   txtServidor.textContent = 'Erro de conexão';
   habilitarBotoes(false);
@@ -281,7 +284,7 @@ function acionarRele(topico, comando) {
 }
 
 // ---------------------------------------------------------------
-// SENHA PARA RELÉS PROTEGIDOS
+// SENHA PARA RELÉS PROTEGIDOS E FUNÇÃO SHA-256
 // ---------------------------------------------------------------
 async function sha256(texto) {
   if (!window.crypto || !window.crypto.subtle) {
@@ -375,6 +378,57 @@ campoSenha.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') confirmarSenha();
   if (e.key === 'Escape') fecharModal();
 });
+
+// ---------------------------------------------------------------
+// LOGIN DA TELA DO SITE / APP
+// ---------------------------------------------------------------
+(function iniciarTelaLogin() {
+  const telaLogin = document.getElementById('telaLogin');
+  const inputUser = document.getElementById('loginUsuario');
+  const inputPass = document.getElementById('loginSenha');
+  const btnEntrar = document.getElementById('btnEntrar');
+  const erroLogin = document.getElementById('erroLogin');
+
+  if (!telaLogin || !inputUser || !inputPass || !btnEntrar) return;
+
+  if (sessionStorage.getItem('login_ok') === '1') {
+    telaLogin.style.display = 'none';
+    return;
+  }
+
+  async function validarLogin() {
+    const user = inputUser.value.trim().toLowerCase();
+    const pass = inputPass.value;
+
+    if (!user || !pass) {
+      erroLogin.textContent = 'Preencha usuário e senha.';
+      return;
+    }
+
+    try {
+      const hash = await sha256(pass);
+      if (user === USUARIO_LOGIN.toLowerCase() && hash === SENHA_LOGIN_HASH) {
+        sessionStorage.setItem('login_ok', '1');
+        telaLogin.style.display = 'none';
+        erroLogin.textContent = '';
+      } else {
+        inputPass.value = '';
+        erroLogin.textContent = 'Usuário ou senha inválidos.';
+      }
+    } catch (e) {
+      erroLogin.textContent = e.message;
+    }
+  }
+
+  btnEntrar.addEventListener('click', validarLogin);
+  inputPass.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') validarLogin();
+  });
+  inputUser.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') inputPass.focus();
+  });
+})();
+
 // Trava zoom por gesto e menu de contexto (comportamento de app)
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
   document.addEventListener(ev, (e) => e.preventDefault())
