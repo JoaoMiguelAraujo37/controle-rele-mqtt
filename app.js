@@ -4,6 +4,8 @@
 // ---------------------------------------------------------------
 const APP_VERSION = '1.0.14';
 
+
+
 (function blindagemContraLoop() {
   try {
     const url = new URL(window.location.href);
