@@ -2,7 +2,7 @@
 // CONTROLE DE VERSÃO E DISPONIBILIDADE DO SITE
 // Mantido pelo workflow .github/workflows/auto-version.yml
 // ---------------------------------------------------------------
-const APP_VERSION = '1.0.5';
+const APP_VERSION = '1.0.6';
 
 (function blindagemContraLoop() {
   try {
