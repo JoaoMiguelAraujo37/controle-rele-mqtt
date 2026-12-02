@@ -57,7 +57,21 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script>
+  (async () => {
+    let ver = Date.now();
+    try {
+      const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (r.ok) {
+        const j = await r.json();
+        if (j.version) ver = encodeURIComponent(j.version);
+      }
+    } catch (_) {}
+    const s = document.createElement('script');
+    s.src = './app.js?v=' + ver;
+    document.body.appendChild(s);
+  })();
+  </script>
   <script>
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistrations().then((regs) => {
