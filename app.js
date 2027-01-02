@@ -1,8 +1,11 @@
-// ---------------------------------------------------------------
-// CONTROLE DE VERSÃO E DISPONIBILIDADE DO SITE
 // Mantido pelo workflow .github/workflows/auto-version.yml
-// ---------------------------------------------------------------
 const APP_VERSION = '1.0.17';
+
+// ----------------- COLE SEUS HASHES AQUI -----------------
+const USUARIO_LOGIN = 'Morador';
+const SENHA_LOGIN_HASH = '7efa7696581612af0858f70419fc9d168c8ca48f3b9127c387b02a432dabb539'; // senha para entrar no painel
+const SENHA_HASH = '7efa7696581612af0858f70419fc9d168c8ca48f3b9127c387b02a432dabb539';       // senha do botão do computador
+// ---------------------------------------------------------
 
 (function blindagemContraLoop() {
   try {
@@ -12,23 +15,21 @@ const APP_VERSION = '1.0.17';
       url.searchParams.delete('_r');
       window.history.replaceState({}, '', url.toString());
     }
-    const ultimoReload = Number(sessionStorage.getItem('casa_barbie_reload_ts') || '0');
-    if (ultimoReload && Date.now() - ultimoReload < 10000) {
-      window.__BLOQUEAR_RELOAD__ = true;
-    }
+    const ultimoReload = Number(sessionStorage.getItem('casa_reload_ts') || '0');
+    if (ultimoReload && Date.now() - ultimoReload < 10000) window.__BLOQUEAR_RELOAD__ = true;
   } catch (e) {}
 })();
 
 let atualizandoPagina = false;
+let sistemaBloqueado = false;
 
 function bloquearSistema(mensagem) {
+  sistemaBloqueado = true;
   try {
-    if (typeof client !== 'undefined' && client && client.connected) {
-      client.end(true);
-    }
+    if (typeof client !== 'undefined' && client && client.connected) client.end(true);
   } catch (e) {}
   document.body.innerHTML =
-    '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;text-align:center;padding:20px;">' +
+    '<div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;text-align:center;padding:20px;color:#fff;">' +
     '<h2>' + mensagem + '</h2></div>';
 }
 
@@ -39,17 +40,19 @@ async function checarDeployNovo() {
       bloquearSistema('Sistema indisponível no momento.');
       return;
     }
+    // a conexão voltou depois de um bloqueio: recarrega o painel
+    if (sistemaBloqueado) {
+      window.location.reload();
+      return;
+    }
     const dados = await resp.json();
     const novaVersao = dados.version ? String(dados.version).trim() : '';
-
     if (novaVersao && novaVersao !== String(APP_VERSION).trim()) {
       if (window.__BLOQUEAR_RELOAD__ || atualizandoPagina) return;
       if (sessionStorage.getItem('versao_recarregada') === novaVersao) return;
-
       atualizandoPagina = true;
       sessionStorage.setItem('versao_recarregada', novaVersao);
-      sessionStorage.setItem('casa_barbie_reload_ts', String(Date.now()));
-
+      sessionStorage.setItem('casa_reload_ts', String(Date.now()));
       const proxUrl = new URL(window.location.href);
       proxUrl.searchParams.set('v', novaVersao);
       proxUrl.searchParams.set('_r', String(Date.now()));
@@ -61,127 +64,63 @@ async function checarDeployNovo() {
 }
 
 checarDeployNovo();
+// enquanto estiver bloqueado, tenta de novo a cada 5 s
+setInterval(() => { if (sistemaBloqueado) checarDeployNovo(); }, 5000);
 setInterval(checarDeployNovo, 30000);
+window.addEventListener('online', checarDeployNovo);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    checarDeployNovo();
-  }
+  if (document.visibilityState === 'visible') checarDeployNovo();
 });
 
-// ---------------------------------------------------------------
-// CONFIGURAÇÃO (igual ao ESP32)
-// ---------------------------------------------------------------
+// ----------------- CONFIGURAÇÃO (igual ao ESP32) -----------------
 const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 const BASE = 'casaEu/casa/rele';
 const TOPICO_DISPONIBILIDADE = BASE + '/disponibilidade';
 const TOPICO_STATUS_PC = BASE + '/pc/status';
-
-// Login da tela do site/app
-const USUARIO_LOGIN = 'Aluno'; // troque pelo usuário desejado
-// Gere o hash no Console (F12) com: gerarHash('suaSenhaDeLogin')
-const SENHA_LOGIN_HASH = 'c5e7f5250df1bd70fff81d0b674b1dd02629391ab389b130c726eb4dc4383dc1';
-
-// Hash SHA-256 da senha (a senha em si não fica escrita no código).
-// Senha atual: casa1234  -> TROQUE! Para gerar o hash de outra senha,
-// abra esta página, aperte F12, vá em "Console" e digite:
-//   gerarHash('suaNovaSenha')
-// Depois cole o resultado abaixo.
-const SENHA_HASH = 'c5e7f5250df1bd70fff81d0b674b1dd02629391ab389b130c726eb4dc4383dc1';
-const DESBLOQUEIO_MS = 2 * 60 * 1000; // lembra a senha por 2 minutos
-const MAX_TENTATIVAS = 5;             // depois disso, trava por 30 s
+const DESBLOQUEIO_MS = 2 * 60 * 1000;
+const MAX_TENTATIVAS = 5;
 const BLOQUEIO_MS = 30 * 1000;
 
-// Para adicionar um relé novo, inclua uma linha aqui.
-// protegido: true = pede senha antes de acionar
-// pulso: true     = botão power (aperta e solta sozinho)
 const RELES = [
   { id: 'in1', nome: 'Refletor externo' },
   { id: 'in2', nome: 'Luz da sala' },
   { id: 'in3', nome: 'Lâmpada do quarto' },
   { id: 'in4', nome: 'Computador', protegido: true, pulso: true },
-].map((r) => ({
-  ...r,
-  cmdTopic: BASE + '/' + r.id,
-  statusTopic: BASE + '/' + r.id + '/status',
-}));
+].map((r) => ({ ...r, cmdTopic: BASE + '/' + r.id, statusTopic: BASE + '/' + r.id + '/status' }));
 
-// Símbolo padrão (silhueta com rabo de cavalo), usado quando não existe logo.png
-function simboloPadrao() {
-  const d = document.createElement('div');
-  d.innerHTML =
-    '<svg viewBox="0 0 130 100" role="img" aria-label="Silhueta com rabo de cavalo" fill="#ff4d9a">' +
-    '<path d="M74 24C96 2 128 14 121 42C117 58 98 62 88 55C104 49 111 37 101 30C93 25 84 31 82 38Z"/>' +
-    '<path d="M28 54C26 32 42 17 62 18C82 20 92 38 86 56C83 66 74 72 66 75C64 79 64 83 68 87C60 92 46 95 34 94C40 86 41 80 38 74C36 70 32 68 30 63C29 61 29 57 28 54Z"/>' +
-    '</svg>';
-  return d.firstChild;
-}
+// ----------------- INTERFACE -----------------
+const $ = (id) => document.getElementById(id);
+const lampServidor = $('lampServidor');
+const txtServidor = $('txtServidor');
 
-(function () {
-  const logo = document.getElementById('logo');
-  if (!logo) return;
-  const trocar = () => logo.replaceWith(simboloPadrao());
-  if (logo.complete && logo.naturalWidth === 0) trocar();
-  else logo.addEventListener('error', trocar);
-})();
-
-// ---------------------------------------------------------------
-// INTERFACE
-// ---------------------------------------------------------------
-const lampServidor = document.getElementById('lampServidor');
-const txtServidor = document.getElementById('txtServidor');
-const lampEsp = document.getElementById('lampEsp');
-const txtEsp = document.getElementById('txtEsp');
-const fileira = document.getElementById('fileira');
-const blocoPc = document.getElementById('blocoPc');
-const listaPulso = document.getElementById('listaPulso');
-
-const ICONE_POWER =
-  '<svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>';
+const ICONE_POWER = '<svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>';
 const ICONE_CADEADO =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="protegido por senha">' +
   '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
 function criarRotulo(r) {
   const el = document.createElement('span');
   el.className = 'rotulo';
   el.textContent = r.nome;
-  if (r.protegido) {
-    el.insertAdjacentHTML('beforeend', ICONE_CADEADO);
-    el.querySelector('svg').setAttribute('aria-label', 'protegido por senha');
-  }
+  if (r.protegido) el.insertAdjacentHTML('beforeend', ICONE_CADEADO);
   return el;
 }
 
 RELES.forEach((r) => {
   if (r.pulso) {
-    // Botão redondo (power)
-    blocoPc.hidden = false;
+    $('blocoPc').hidden = false;
     const linha = document.createElement('div');
     linha.className = 'pc';
-
-    const aro = document.createElement('div');
-    aro.className = 'aro';
-    aro.id = 'aro-' + r.id;
-    aro.innerHTML = '<button class="botao" id="power-' + r.id + '" aria-label="Apertar o botão power" disabled>' + ICONE_POWER + '</button>';
-
-    const texto = document.createElement('div');
-    texto.className = 'pc-texto';
-    texto.appendChild(criarRotulo(r));
-    const sub = document.createElement('div');
-    sub.className = 'pc-sub';
-    sub.innerHTML = '<span class="lampada" id="lampPc"></span><span id="txtPc">Estado desconhecido</span>';
-    texto.appendChild(sub);
-
-    linha.appendChild(aro);
-    linha.appendChild(texto);
-    listaPulso.appendChild(linha);
-
-    aro.querySelector('.botao').addEventListener('click', () => pedirAcao(r, '1'));
+    linha.innerHTML =
+      '<div class="aro" id="aro-' + r.id + '"><button class="botao" id="power-' + r.id +
+      '" aria-label="Apertar o botão power" disabled>' + ICONE_POWER + '</button></div>' +
+      '<div class="pc-texto"><div class="pc-sub"><span class="lampada" id="lampPc"></span><span id="txtPc">Estado desconhecido</span></div></div>';
+    linha.querySelector('.pc-texto').prepend(criarRotulo(r));
+    linha.querySelector('.botao').addEventListener('click', () => pedirAcao(r, '1'));
+    $('listaPulso').appendChild(linha);
   } else {
-    // Interruptor de tecla
     const mod = document.createElement('div');
     mod.className = 'modulo';
-
     const sw = document.createElement('button');
     sw.className = 'moldura';
     sw.id = 'sw-' + r.id;
@@ -191,49 +130,18 @@ RELES.forEach((r) => {
     sw.disabled = true;
     sw.innerHTML = '<span class="tecla"></span>';
     sw.addEventListener('click', () => {
-      const ligado = sw.getAttribute('aria-checked') === 'true';
-      pedirAcao(r, ligado ? '0' : '1');
+      pedirAcao(r, sw.getAttribute('aria-checked') === 'true' ? '0' : '1');
     });
-
-    mod.appendChild(sw);
-    mod.appendChild(criarRotulo(r));
-    fileira.appendChild(mod);
+    mod.append(sw, criarRotulo(r));
+    $('fileira').appendChild(mod);
   }
 });
 
 function habilitarBotoes(habilitar) {
-  document.querySelectorAll('.moldura, .botao').forEach((b) => {
-    b.disabled = !habilitar;
-  });
+  document.querySelectorAll('.moldura, .botao').forEach((b) => { b.disabled = !habilitar; });
 }
 
-function atualizarDisponibilidadeEsp(estado) {
-  if (estado === 'online') {
-    lampEsp.className = 'lampada ok';
-    txtEsp.textContent = 'ESP32 online';
-  } else {
-    lampEsp.className = 'lampada err';
-    txtEsp.textContent = 'ESP32 offline';
-  }
-}
-
-function atualizarPulso(r, apertado) {
-  document.getElementById('power-' + r.id).classList.toggle('apertado', apertado);
-  document.getElementById('aro-' + r.id).classList.toggle('ativo', apertado);
-}
-
-function atualizarInterruptor(r, ligado) {
-  document.getElementById('sw-' + r.id).setAttribute('aria-checked', ligado ? 'true' : 'false');
-}
-
-function atualizarEstadoPc(ligado) {
-  document.getElementById('lampPc').className = 'lampada ' + (ligado ? 'ok' : '');
-  document.getElementById('txtPc').textContent = ligado ? 'Ligado' : 'Desligado';
-}
-
-// ---------------------------------------------------------------
-// MQTT (conecta direto ao broker público, sem usuário/senha)
-// ---------------------------------------------------------------
+// ----------------- MQTT -----------------
 const client = mqtt.connect(BROKER_URL, {
   clientId: 'web-' + Math.random().toString(16).slice(2, 10),
   clean: true,
@@ -241,79 +149,64 @@ const client = mqtt.connect(BROKER_URL, {
   reconnectPeriod: 3000
 });
 
-client.on('connect', () => {
-  lampServidor.className = 'lampada ok';
-  txtServidor.textContent = 'Conectado';
-  habilitarBotoes(true);
+function estadoServidor(classe, texto, habilitar) {
+  if (sistemaBloqueado) return;
+  lampServidor.className = 'lampada ' + classe;
+  txtServidor.textContent = texto;
+  habilitarBotoes(habilitar);
+}
 
-  client.subscribe(TOPICO_DISPONIBILIDADE);
-  client.subscribe(TOPICO_STATUS_PC);
-  RELES.forEach((r) => client.subscribe(r.statusTopic));
+client.on('connect', () => {
+  estadoServidor('ok', 'Conectado', true);
+  client.subscribe([TOPICO_DISPONIBILIDADE, TOPICO_STATUS_PC, ...RELES.map((r) => r.statusTopic)]);
 });
+client.on('error', () => estadoServidor('err', 'Erro de conexão', false));
+client.on('close', () => estadoServidor('err', 'Reconectando...', false));
 
 client.on('message', (topic, message) => {
+  if (sistemaBloqueado) return;
   const valor = message.toString().trim();
-
   if (topic === TOPICO_DISPONIBILIDADE) {
-    atualizarDisponibilidadeEsp(valor);
+    const online = valor === 'online';
+    $('lampEsp').className = 'lampada ' + (online ? 'ok' : 'err');
+    $('txtEsp').textContent = online ? 'ESP32 online' : 'ESP32 offline';
     return;
   }
   if (topic === TOPICO_STATUS_PC) {
-    atualizarEstadoPc(valor === '1');
+    $('lampPc').className = 'lampada ' + (valor === '1' ? 'ok' : '');
+    $('txtPc').textContent = valor === '1' ? 'Ligado' : 'Desligado';
     return;
   }
-
-  const rele = RELES.find((r) => r.statusTopic === topic);
-  if (rele) {
-    if (rele.pulso) atualizarPulso(rele, valor === '1');
-    else atualizarInterruptor(rele, valor === '1');
+  const r = RELES.find((x) => x.statusTopic === topic);
+  if (!r) return;
+  if (r.pulso) {
+    $('power-' + r.id).classList.toggle('apertado', valor === '1');
+    $('aro-' + r.id).classList.toggle('ativo', valor === '1');
+  } else {
+    $('sw-' + r.id).setAttribute('aria-checked', valor === '1' ? 'true' : 'false');
   }
-});
-
-client.on('error', () => {
-  lampServidor.className = 'lampada err';
-  txtServidor.textContent = 'Erro de conexão';
-  habilitarBotoes(false);
-});
-
-client.on('close', () => {
-  lampServidor.className = 'lampada err';
-  txtServidor.textContent = 'Reconectando...';
-  habilitarBotoes(false);
 });
 
 function acionarRele(topico, comando) {
-  if (client.connected) {
-    client.publish(topico, comando);
-  }
+  if (client.connected) client.publish(topico, comando);
 }
 
-// ---------------------------------------------------------------
-// SENHA PARA RELÉS PROTEGIDOS E FUNÇÃO SHA-256
-// ---------------------------------------------------------------
+// ----------------- SENHAS -----------------
 async function sha256(texto) {
-  if (!window.crypto || !window.crypto.subtle) {
-    throw new Error('Abra a página por HTTPS para usar a senha.');
-  }
-  const dados = new TextEncoder().encode(texto);
-  const hash = await crypto.subtle.digest('SHA-256', dados);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  if (!window.crypto || !window.crypto.subtle) throw new Error('Abra a página por HTTPS para usar a senha.');
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+  return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// Ajuda para trocar a senha (use no console do navegador)
 window.gerarHash = async function (senha) {
   const h = await sha256(senha);
   console.log(h);
   return h;
 };
 
-const overlay = document.getElementById('overlaySenha');
-const campoSenha = document.getElementById('campoSenha');
-const erroSenha = document.getElementById('erroSenha');
-const textoSenha = document.getElementById('textoSenha');
-
+const overlay = $('overlaySenha');
+const campoSenha = $('campoSenha');
+const erroSenha = $('erroSenha');
 let acaoPendente = null;
 let desbloqueadoAte = 0;
 let tentativas = 0;
@@ -332,7 +225,7 @@ function pedirAcao(rele, comando) {
     return;
   }
   acaoPendente = { rele, comando };
-  textoSenha.textContent =
+  $('textoSenha').textContent =
     (rele.pulso ? 'Apertar o botão power: ' : comando === '1' ? 'Ligar ' : 'Desligar ') + rele.nome;
   erroSenha.textContent = '';
   overlay.classList.add('aberto');
@@ -341,14 +234,11 @@ function pedirAcao(rele, comando) {
 
 async function confirmarSenha() {
   if (!acaoPendente) return;
-
   const agora = Date.now();
   if (agora < bloqueadoAte) {
-    const seg = Math.ceil((bloqueadoAte - agora) / 1000);
-    erroSenha.textContent = 'Muitas tentativas. Aguarde ' + seg + 's.';
+    erroSenha.textContent = 'Muitas tentativas. Aguarde ' + Math.ceil((bloqueadoAte - agora) / 1000) + 's.';
     return;
   }
-
   let ok = false;
   try {
     ok = (await sha256(campoSenha.value)) === SENHA_HASH;
@@ -356,51 +246,45 @@ async function confirmarSenha() {
     erroSenha.textContent = e.message;
     return;
   }
-
   if (ok) {
     tentativas = 0;
     desbloqueadoAte = Date.now() + DESBLOQUEIO_MS;
     const { rele, comando } = acaoPendente;
     fecharModal();
     acionarRele(rele.cmdTopic, comando);
-  } else {
-    tentativas++;
-    campoSenha.value = '';
-    if (tentativas >= MAX_TENTATIVAS) {
-      bloqueadoAte = Date.now() + BLOQUEIO_MS;
-      tentativas = 0;
-      erroSenha.textContent = 'Muitas tentativas. Aguarde 30s.';
-    } else {
-      erroSenha.textContent = 'Senha incorreta.';
-    }
+    return;
+  }
+  tentativas++;
+  campoSenha.value = '';
+  erroSenha.textContent = 'Senha incorreta.';
+  if (tentativas >= MAX_TENTATIVAS) {
+    bloqueadoAte = Date.now() + BLOQUEIO_MS;
+    tentativas = 0;
+    erroSenha.textContent = 'Muitas tentativas. Aguarde 30s.';
   }
 }
 
-document.getElementById('btnConfirmar').addEventListener('click', confirmarSenha);
-document.getElementById('btnCancelar').addEventListener('click', fecharModal);
+$('btnConfirmar').addEventListener('click', confirmarSenha);
+$('btnCancelar').addEventListener('click', fecharModal);
 overlay.addEventListener('click', (e) => { if (e.target === overlay) fecharModal(); });
 campoSenha.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') confirmarSenha();
   if (e.key === 'Escape') fecharModal();
 });
 
-// ---------------------------------------------------------------
-// LOGIN DA TELA DO SITE / APP (verificação local por hash)
-// ---------------------------------------------------------------
+// ----------------- LOGIN -----------------
 (function iniciarTelaLogin() {
-  const telaLogin = document.getElementById('telaLogin');
-  const inputUser = document.getElementById('loginUsuario');
-  const inputPass = document.getElementById('loginSenha');
-  const btnEntrar = document.getElementById('btnEntrar');
-  const erroLogin = document.getElementById('erroLogin');
-
+  const telaLogin = $('telaLogin');
+  const inputUser = $('loginUsuario');
+  const inputPass = $('loginSenha');
+  const btnEntrar = $('btnEntrar');
+  const erroLogin = $('erroLogin');
   if (!telaLogin || !inputUser || !inputPass || !btnEntrar) return;
 
   function fecharLogin() {
     telaLogin.classList.remove('aberto');
     telaLogin.style.display = 'none';
   }
-
   if (sessionStorage.getItem('login_ok') === '1') {
     fecharLogin();
     return;
@@ -409,21 +293,18 @@ campoSenha.addEventListener('keydown', (e) => {
   async function validarLogin() {
     const user = inputUser.value.trim().toLowerCase();
     const pass = inputPass.value;
-
     if (!user || !pass) {
       erroLogin.textContent = 'Preencha usuário e senha.';
       return;
     }
-
     try {
       const hash = await sha256(pass);
+      inputPass.value = '';
       if (user === USUARIO_LOGIN.toLowerCase() && hash === SENHA_LOGIN_HASH) {
         sessionStorage.setItem('login_ok', '1');
-        fecharLogin();
         erroLogin.textContent = '';
-        inputPass.value = '';
+        fecharLogin();
       } else {
-        inputPass.value = '';
         erroLogin.textContent = 'Usuário ou senha inválidos.';
       }
     } catch (e) {
@@ -432,45 +313,21 @@ campoSenha.addEventListener('keydown', (e) => {
   }
 
   btnEntrar.addEventListener('click', validarLogin);
-  inputPass.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') validarLogin();
-  });
-  inputUser.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') inputPass.focus();
-  });
+  inputPass.addEventListener('keydown', (e) => { if (e.key === 'Enter') validarLogin(); });
+  inputUser.addEventListener('keydown', (e) => { if (e.key === 'Enter') inputPass.focus(); });
 })();
 
-// ---------------------------------------------------------------
-// Trava zoom e arrasto APENAS quando aberto como aplicativo
-// ---------------------------------------------------------------
+// ----------------- TRAVA ZOOM E ARRASTO NO APP -----------------
 (function travarTelaApenasNoApp() {
   const ehAppInstalado =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    window.navigator.standalone === true;
-
+    window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   document.addEventListener('contextmenu', (e) => e.preventDefault());
-
   if (!ehAppInstalado) return;
-
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
-    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false })
+  const parar = (e) => e.preventDefault();
+  ['gesturestart', 'gesturechange', 'gestureend', 'touchmove'].forEach((ev) =>
+    document.addEventListener(ev, parar, { passive: false })
   );
-
-  document.addEventListener(
-    'touchstart',
-    (e) => {
-      if (e.touches && e.touches.length > 1) {
-        e.preventDefault();
-      }
-    },
-    { passive: false }
-  );
-
-  document.addEventListener(
-    'touchmove',
-    (e) => {
-      e.preventDefault();
-    },
-    { passive: false }
-  );
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
 })();
