@@ -1,5 +1,5 @@
 // Mantido pelo workflow .github/workflows/auto-version.yml
-const APP_VERSION = '1.0.17';
+const APP_VERSION = '1.0.18';
 
 // ----------------- COLE SEUS HASHES AQUI -----------------
 const USUARIO_LOGIN = 'Morador';
